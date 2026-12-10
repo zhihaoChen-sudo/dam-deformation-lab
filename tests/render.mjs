@@ -1,0 +1,8 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import {createRequire} from 'node:module';
+import {csvRows} from '../dist/data.mjs';import {analyze} from '../dist/analysis.mjs';import {chartDefs,optionFor} from '../dist/charts.mjs';
+const require=createRequire(import.meta.url),echarts=require('../dist/vendor/echarts.min.js'),JSZip=require('../dist/vendor/jszip.min.js');
+const values=csvRows(fs.readFileSync(new URL('../dist/data/DEMO_SYNTHETIC.csv',import.meta.url),'utf8')).map(r=>+r[0]);
+const d={values,labels:values.map((_,i)=>String(i+1))},r=analyze(values,{train:1000,maxOrder:30,period:365,horizon:5,seasonal:true});
+const defs=[];for(let page=0;page<6;page++)defs.push(...chartDefs(page,d,r,false));defs.push(...chartDefs(4,d,r,true));
+const zip=new JSZip();for(let i=0;i<defs.length;i++){const chart=echarts.init(null,null,{renderer:'svg',ssr:true,width:1600,height:700});try{chart.setOption(optionFor(defs[i]));const svg=chart.renderToSVGString();assert.ok(svg.startsWith('<svg'));assert.ok(svg.length>1000);assert.ok(!/\b(?:NaN|Infinity)\b/.test(svg),'Invalid coordinates in '+defs[i].title);zip.file(`figure_${i+1}.svg`,svg);}finally{chart.dispose();}}
+const bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'}),restored=await JSZip.loadAsync(bytes);assert.equal(Object.keys(restored.files).length,19);assert.match(await restored.file('figure_1.svg').async('string'),/<path/);console.log('PASS all 19 analysis and fixed-mode SVG plots render without invalid coordinates.');console.log('PASS ZIP compression and extraction retain SVG files.');

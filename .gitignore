@@ -1,0 +1,9 @@
+.toolchain/
+node_modules/
+tests/generated/
+*.log
+*.zip
+
+# Real coursework observations stay local
+tests/fixtures/
+dist/data/EX2_11.csv

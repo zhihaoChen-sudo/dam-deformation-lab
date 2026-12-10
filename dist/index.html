@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#152e40"><title>大坝位移分析 · Deformation Lab</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css"></head>
+<body>
+<aside class="sidebar" id="sidebar">
+ <a class="brand" href="#overview" aria-label="大坝位移分析首页"><img src="icon.svg" alt="" width="40" height="40"><div><strong>大坝位移分析</strong><span>DEFORMATION LAB</span></div></a>
+ <div class="sidebar-body">
+ <div class="section-heading"><h2>监测数据</h2><button id="sample" class="text-button">载入模拟数据</button></div>
+ <label class="dropzone" id="dropzone" tabindex="0"><input id="file" type="file" accept=".csv,.tsv,.xls,.xlsx" hidden><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V3m-4 4 4-4 4 4M4 15v5h16v-5"/></svg><strong>选择或拖入数据文件</strong><span>Excel / CSV / TSV，最大 20 MB</span></label>
+ <div class="filename" id="filename">正在载入模拟演示数据</div>
+ <label class="field">工作表 / 测点<select id="sheet" aria-label="工作表"></select></label>
+ <label class="field">位移列 <span class="unit-label">单位 mm</span><select id="value" aria-label="位移列"></select></label>
+ <label class="field">日期列<select id="date" aria-label="日期列"></select></label>
+ <div class="quality" id="quality">选择位移列后查看数据质量</div>
+ <div class="section-heading model-heading"><h2>建模设置</h2><button class="icon-button help" data-help="parameters" title="参数说明" aria-label="参数说明">?</button></div>
+ <div class="field-grid"><label class="field">建模期数<input id="train" type="number" min="40" step="1" value="1000"></label><label class="field">最大 AR 阶数<input id="order" type="number" min="1" max="100" step="1" value="30"></label><label class="field">周期长度 / 期<input id="period" type="number" min="2" step="1" value="365"></label><label class="field">最大预测步长<input id="horizon" type="number" min="1" max="30" step="1" value="5"></label></div>
+ <label class="check"><input type="checkbox" id="seasonal" checked>包含谐波周期项</label>
+ <button class="primary run" id="run" disabled><span id="runText">准备计算引擎</span><span class="spinner" id="spinner"></span></button>
+ <p class="subtle sidebar-note">参数改变后，点击运行重新分析。</p>
+ </div>
+ <div class="local-note"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6z"/><path d="m8 12 3 3 5-6"/></svg><div><strong>文件在浏览器本地处理</strong><span>所选监测数据不上传服务器</span></div></div>
+</aside>
+<main>
+ <header class="topbar"><div class="breadcrumb"><button id="settingsToggle" class="secondary mobile-settings">建模设置</button><span>监测分析工作台</span><span class="slash">/</span><strong id="datasetName">DEMO_SYNTHETIC</strong></div><div class="top-actions"><button class="secondary help" data-help="method">方法说明</button><button class="secondary" id="table">数据与精度表</button><button class="dark" id="export" disabled>导出结果</button></div></header>
+ <section class="workspace">
+ <div class="page-heading"><div><p class="eyebrow">DAM DEFORMATION STUDIO</p><h1 id="pageTitle">数据总览</h1><p id="pageDescription">从监测序列开始，理解趋势、波动与验证区间。</p></div><div class="dataset-badge"><span class="small-label">当前序列</span><strong id="datasetRange">—</strong></div></div>
+ <div id="error" class="error" role="alert" hidden></div>
+ <div class="kpis" aria-label="分析摘要"><div><span>有效观测样本</span><strong id="kpiN">—</strong><small id="kpiSplit">等待数据</small></div><div><span>BIC 选定阶数<button class="inline-help help" data-help="order" aria-label="BIC选阶说明">?</button></span><strong id="kpiOrder">—</strong><small id="kpiCandidate">等待分析</small></div><div><span>滚动一步 RMSE</span><strong class="blue" id="kpiOne">—</strong><small>mm，独立验证目标</small></div><div><span id="kpiHLabel">滚动五步 RMSE</span><strong class="teal" id="kpiH">—</strong><small>mm，共同预测起点</small></div></div>
+ <nav class="tabs" aria-label="分析页面"><button data-page="0" class="active">数据总览</button><button data-page="1">趋势与周期</button><button data-page="2">模型选阶</button><button data-page="3">拟合诊断</button><button data-page="4">位移预测</button><button data-page="5">方法对比</button><button data-page="6">参数实验<span class="count" id="snapshotCount">0</span></button></nav>
+ <div class="chart-toolbar"><div class="analysis-state" id="status" role="status" aria-live="polite">正在准备浏览器计算引擎…</div><div class="toolbar-actions"><label class="mode-control" id="modeWrap" hidden>预测模式<select id="mode"><option value="rolling">滚动预测</option><option value="fixed">固定起点递推</option></select></label><button class="text-button" id="reset">重置视图</button><button class="secondary small" id="snapshot" disabled>保存方案 A</button></div></div>
+ <div id="empty" class="empty"><div class="empty-symbol">∿</div><h2>准备分析监测序列</h2><p>载入数据并设置参数，计算结果会显示在这里。</p></div>
+ <div class="chart-grid" id="charts"></div>
+ <section id="experiments" hidden></section>
+ <div class="page-note" id="pageNote">仅用建模段估计参数。无日期的序列以观测期为时间单位。</div>
+ <footer><span>Deformation Lab <span class="footer-divider">/</span> 变形监测与数据处理</span><button class="text-button help" data-help="limits">适用范围与说明</button></footer>
+ </section>
+</main>
+<dialog id="helpDialog"><div class="dialog-heading"><h2 id="helpTitle">方法说明</h2><button class="close" data-close aria-label="关闭说明">×</button></div><div id="helpBody" class="prose"></div><div class="dialog-footer"><button class="dark" data-close>我知道了</button></div></dialog>
+<dialog id="tableDialog" class="wide-dialog"><div class="dialog-heading"><h2 id="tableTitle">数据与精度</h2><button class="close" data-close aria-label="关闭数据表">×</button></div><p class="dialog-note" id="tableNote"></p><div class="table-scroll" id="tableBody"></div><div class="dialog-footer"><button class="secondary" id="downloadTable">下载此表 CSV</button><button class="dark" data-close>关闭</button></div></dialog>
+<dialog id="exportDialog"><div class="dialog-heading"><h2>导出本次分析</h2><button class="close" data-close aria-label="关闭导出">×</button></div><p class="dialog-note">保存完整数据与参数，或将图表用于课程报告。</p><div class="export-options"><button data-export="package"><strong>完整分析包 ZIP</strong><span>21 张 SVG、报告、逐期结果、精度、选阶与参数</span></button><button data-export="predictions"><strong>逐期结果 CSV</strong><span>观测、确定项、拟合与各步长预测</span></button><button data-export="metrics"><strong>精度指标 CSV</strong><span>配对评价样本与各方法误差</span></button><button data-export="settings"><strong>参数记录 JSON</strong><span>来源、质量统计、参数和模型系数</span></button></div><div id="exportProgress" class="dialog-note" role="status"></div></dialog>
+<script src="vendor/echarts.min.js"></script><script src="vendor/xlsx.full.min.js"></script><script src="vendor/jszip.min.js"></script><script type="module" src="app.mjs"></script>
+</body></html>

@@ -1,0 +1,1 @@
+Public tests use synthetic data only. Desktop comparisons remain in the original local project.
