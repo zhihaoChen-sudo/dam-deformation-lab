@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>环境因子与位移解释 · Deformation Lab</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="environment.css"></head>
+<body>
+<header><a class="brand" href="index.html"><img src="icon.svg" width="34" height="34" alt=""><span>大坝位移分析<small>DEFORMATION LAB</small></span></a><nav><a href="index.html">单序列分析</a><strong>环境因子解释</strong></nav><button id="help">方法与读图说明</button></header>
+<div class="layout">
+<aside>
+ <div class="aside-heading"><h2>准备分析数据</h2><button id="demo" class="text-button">载入模拟数据</button></div>
+ <p class="muted">导入位移、水位、气温与可选雨量。文件只在本浏览器内读取。</p>
+ <div id="sources"></div>
+ <details class="settings" open><summary>对齐与建模设置</summary>
+  <label>水位自变量<select id="waterMode"><option value="difference">水位 A－水位 B</option><option value="first">仅水位 A</option><option value="second">仅水位 B</option></select></label>
+  <p class="field-note">A/B 是所选测点的标签。请自行核对其物理含义，程序不认定谁是上、下游。</p>
+  <div class="two"><label>起始日期（可选）<input id="dateStart" type="date"></label><label>结束日期（可选）<input id="dateEnd" type="date"></label></div>
+  <div class="two"><label>有效位移下限 / mm<input id="minimum" type="number" step="any" placeholder="不限制"></label><label>有效位移上限 / mm<input id="maximum" type="number" step="any" placeholder="不限制"></label></div>
+  <label>配置为缺测码的数值<input id="missingCodes" value="99999,-99999"></label>
+  <label class="check"><input id="dropFlagged" type="checkbox" checked>排除标记为超量程、粗差、未计算的记录</label>
+  <label>气温缺测处理<select id="gap"><option value="0">不补值（默认）</option><option value="1">仅用过去值向前保持，最多 1 日</option><option value="2">仅用过去值向前保持，最多 2 日</option><option value="7">仅用过去值向前保持，最多 7 日</option></select></label>
+  <label class="check"><input id="includeRain" type="checkbox">启用雨量扩展模型</label>
+  <label>雨量记录与日汇总口径<select id="rainAggregation"><option value="unknown">尚未确认，不用于雨量回归</option><option value="sum">各记录为时段增量：同日求和</option><option value="last">记录为当日累计/重复读数：取同日末次</option><option value="mean">已确认同日重复的日量：取均值</option></select></label>
+  <p class="field-note">累计仪表读数跨日不清零时，须先转换为时段增量；上述“末次”不能自动完成跨日差分。缺测日不当作零雨量。</p>
+  <div class="two"><label>前段建模比例 / %<input id="trainPercent" type="number" value="70" min="30" max="90" step="1"></label><label>岭正则参数 α<select id="alpha"><option value="auto">按建模段时间顺序选择</option><option value="0">0：普通最小二乘</option><option value="0.01">0.01</option><option value="0.1">0.1</option><option value="1">1</option><option value="10">10</option><option value="100">100</option></select></label></div>
+ </details>
+ <button id="run" class="primary" disabled>准备计算模块</button><div id="status" role="status">正在准备…</div>
+ <div class="local-note">导入数据、拟合与结果导出均在浏览器本地完成。刷新后需要重新载入文件。</div>
+</aside>
+<main>
+ <div class="page-heading"><div><p class="eyebrow">ENVIRONMENT & DEFORMATION</p><h1>环境因子与位移解释</h1><p>沿用课件第 8 章的经验物理回归，观察水位与滞后气温如何关联位移变化。</p></div><div class="main-actions"><button id="template">下载模拟输入 CSV</button><button id="export" class="dark" disabled>导出本次分析</button></div></div>
+ <div class="context-note"><strong>读图前先明确</strong><span>这里使用目标日期已观测到的环境量作条件估计，检验模型对留出位移的解释能力。分量受因子相关与模型假设影响，不是独立因果证明，也不是未来天气、水位的业务预报。</span></div>
+ <div id="error" class="error" role="alert" hidden></div>
+ <div class="kpis"><div><span>共同有效日期</span><strong id="n">—</strong><small id="range">等待数据对齐</small></div><div><span>当前模型验证 RMSE</span><strong id="rmse">—</strong><small>mm · 环境条件已知</small></div><div><span>当前模型验证 R²</span><strong id="r2">—</strong><small>可为负值，需结合误差理解</small></div><div><span>建模 / 验证</span><strong id="split">—</strong><small>严格按日期前后划分</small></div></div>
+ <section class="quality-panel"><h2>数据对齐与复核</h2><div id="quality">先载入模拟数据，或在左侧选择文件与字段。</div></section>
+ <div class="result-toolbar"><label>查看模型<select id="model" disabled></select></label><button id="reset" disabled>重置图表视图</button></div>
+ <div id="warnings"></div>
+ <section class="results" id="results" hidden>
+  <h2>条件估计与误差</h2><div class="plot-grid" id="fitPlots"></div>
+  <h2>环境量与统计分量</h2><p class="section-note">各分量相对建模期中心化基准表示，分量相加并加上截距得到模型估计值。它们不是独立测得的物理位移。</p><div class="plot-grid" id="componentPlots"></div>
+  <h2>模型比较与解释证据</h2><div id="metricsTable" class="table-scroll"></div><div class="plot-grid" id="evidencePlots"></div>
+  <h2>因子系数与估计口径</h2><div id="coefficientTable" class="table-scroll"></div><p id="coefficientNote" class="section-note"></p>
+ </section>
+ <div class="empty" id="empty"><h2>把外部条件与位移放在一起看</h2><p>载入模拟数据可先熟悉流程；原始监测文件通过左侧本地导入。</p></div>
+ <footer>课程依据：第 8 章第 22—38 页，重点为第 38 页的水位四次项、四组滞后气温和时效项。<br>原有单序列分析与 MFC 成果独立保留。</footer>
+</main></div>
+<dialog id="helpDialog"><div class="dialog-heading"><h2>模型与图表怎样理解</h2><button id="closeHelp" aria-label="关闭说明">×</button></div><div class="help-body">
+<h3>从时间规律到环境解释</h3><p>位移估计＝截距＋水位项＋滞后气温项＋相对时效项。水位项采用四次多项式；气温采用前 0—1、2—7、8—30、31—60 日均值；时效采用 θ 与 lnθ，θ 从首条位移记录计算，并非已知筑坝龄期。</p>
+<h3>为什么使用岭回归</h3><p>模型形式来自课件。对因子仅用建模段标准化，再以平方误差加 α 倍系数平方和求解；α 默认通过建模段内部的扩展窗口验证选择。它缓解共线性导致的不稳定，没有把数据相关变成因果证明。α=0 为普通最小二乘，当前没有套用逐步回归的 F/t 显著性检验。</p>
+<h3>四种模型怎么比</h3><p>时间基准只用趋势和年周期；HST 加入水位、年/半年周期与时效；课件模型用实测滞后气温替代周期代理；雨量扩展另加入当日、前 1—7 日、前 8—30 日的雨量。启用雨量后，所有模型统一在雨量完整的共同日期上比较。</p>
+<h3>怎样理解分量和删组比较</h3><p>分量曲线是在当前模型内分配的统计项，建模期均值为零。删组比较会去掉一组因子后重新拟合；验证 RMSE 上升说明该组在当前条件下有增量价值，下降则可能冗余或不稳定。相关变量可互相替代，不能把差值解释成物理贡献百分比。</p>
+<h3>数据质量与口径</h3><p>无效日期与数值、配置的缺测码和选择排除的原始质量标记会单独计数。其余极值只提示、不自动删除。气温可选有限天数的过去值保持，不使用未来观测插值；雨量缺测不补零。上、下游对应关系和雨量口径由使用者核实。</p>
+<h3>方法依据</h3><p><a href="https://www.publications.usace.army.mil/portals/76/publications/engineermanuals/em_1110-2-1009.pdf" target="_blank" rel="noopener">USACE《Structural Deformation Surveying》第 11 章</a>；<a href="https://doi.org/10.1002/stc.1575" target="_blank" rel="noopener">Mata 等：Constructing statistical models for arch dam deformation</a>。雨量项是可选经验扩展，需要用数据和业务口径检验。</p>
+</div></dialog>
+<script src="vendor/echarts.min.js"></script><script src="vendor/xlsx.full.min.js"></script><script src="vendor/jszip.min.js"></script><script type="module" src="environment.mjs"></script>
+</body></html>

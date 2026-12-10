@@ -73,14 +73,16 @@ dist/ 为部署文件；analysis.mjs 为计算核心，data.mjs 为解析与预�
 
 main 分支保存完整网页源码、原生算法参照和数值回归检查；gh-pages 分支仅保存 dist/ 的部署文件。GitHub Pages 使用 gh-pages 分支根目录发布。资源路径均为相对路径，可在项目子路径下运行；dist/.nojekyll 关闭 Jekyll 处理。
 
-修改 main 分支后，完成测试再发布：
-
-```powershell
-git subtree push --prefix dist origin gh-pages
-```
+修改 main 分支后，先完成测试，再把 dist/ 的内容同步到 gh-pages 分支根目录并正常提交、推送。当前使用分支发布，单独更新 main 不会自动更新在线页面；保留 gh-pages 的现有历史，避免覆盖他人的提交。
 
 原有 MFC 程序与说明书独立保留，不受本网站部署影响。
 
 ## 模拟数据来源
 
 DEMO_SYNTHETIC.csv 由固定种子 20261210 的线性同余伪随机数、线性趋势、365 期谐波和 AR(2) 剩余项合成，未使用真实监测值。它只用于演示程序流程，图中统计精度不能作为真实大坝的预测效果。真实文件可通过浏览器本地导入。
+
+## 新增：环境因子与位移解释
+
+入口：https://zhihaochen-sudo.github.io/dam-deformation-lab/environment.html 。使用课件第8章第38页的水位四次项、四组滞后气温和相对时效回归模型，并提供HST基准、岭回归时间顺序选参、可选雨量扩展、统计分量、删组与共线性诊断。支持四文件本地导入，雨量口径须确认；原有单序列流程保留。
+
+详见 [环境因子方法与使用说明](docs/environment-analysis.md)。公开演示全部为独立生成的模拟数据，真实课程监测数据仍不上传。

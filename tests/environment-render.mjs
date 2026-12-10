@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict';import {createRequire} from 'node:module';
+import {makeEnvironmentDemo} from '../dist/environment-demo.mjs';import {aggregateSheet,alignEnvironment,runEnvironment} from '../dist/environment-core.mjs';import {environmentCharts} from '../dist/environment-charts.mjs';
+const require=createRequire(import.meta.url),echarts=require('../dist/vendor/echarts.min.js'),sheet=makeEnvironmentDemo(700).sheets[0],input={};for(const [key,col]of [['y',1],['waterA',2],['waterB',3],['temperature',4],['rain',5]])input[key]=aggregateSheet(sheet,{valueColumn:col});
+const r=runEnvironment(alignEnvironment(input,{includeRain:true,rainConfirmed:true}),{train:400,alpha:1});let count=0;
+for(const kind of ['TS','HST','HTT','HTTR']){const defs=environmentCharts(r,kind);for(const d of [...defs.fit,...defs.components,...defs.evidence]){const chart=echarts.init(null,null,{renderer:'svg',ssr:true,width:1600,height:760});try{chart.setOption(d.option);const svg=chart.renderToSVGString();assert.ok(svg.length>1000);assert.ok(!/\b(NaN|Infinity)\b/.test(svg),kind+' '+d.title);count++;}finally{chart.dispose();}}}
+console.log(`PASS ${count} environment SVG views across all four models.`);
