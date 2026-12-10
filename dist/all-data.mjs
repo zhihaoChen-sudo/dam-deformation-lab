@@ -2,13 +2,13 @@ import {loadFile} from './data.mjs';
 import {parseDay,labelDay} from './environment-core.mjs';
 import {discoverSheets,buildInventory,ROLE_NAMES} from './all-data-core.mjs';
 import {makeAllDataDemo} from './all-data-demo.mjs';
-import {allDataOverviewCharts,allDataPointCharts} from './all-data-charts.mjs';
+import {allDataOverviewCharts,allDataPointCharts,allDataIndependentCharts} from './all-data-charts.mjs';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),fmt=(x,n=4)=>Number.isFinite(x)?x.toFixed(n):'—';
 const S={books:[],descriptors:[],inventory:null,result:null,synthetic:false,busy:false,exporting:false,loading:false,plots:[],defs:[],id:0};let worker,timer;
-const fields=['target','waterA','waterB','waterMode','temperature','rain','rainMode','gap','start','end','minimum','maximum','missingCodes','dropFlagged','trainPercent','alpha'];
+const fields=['target','waterA','waterB','waterMode','temperature','rain','rainMode','gap','start','end','minimum','maximum','missingCodes','dropFlagged','trainPercent','alpha','independentPeriod'];
 function error(message=''){$('error').textContent=message;$('error').hidden=!message;}
 function dispose(){S.plots.forEach(c=>c.dispose());S.plots=[];S.defs=[];}
-function enabled(){for(const el of document.querySelectorAll('aside input,aside select,#demo,#mapping select'))el.disabled=S.busy||S.exporting||S.loading;$('run').disabled=(!S.inventory?.stations.y.length&&!S.busy)||S.exporting||S.loading;$('run').textContent=S.busy?'取消分析':'分析全部测点';$('export').disabled=!S.result||S.busy||S.exporting;$('point').disabled=S.busy||S.exporting;}
+function enabled(){for(const el of document.querySelectorAll('aside input,aside select,#demo,#mapping select'))el.disabled=S.busy||S.exporting||S.loading;const available=S.inventory?.stations.y.length||S.inventory?.audit.some(a=>a.role==='unlinked'&&Number.isFinite(a.values.value));$('run').disabled=(!available&&!S.busy)||S.exporting||S.loading;$('run').textContent=S.busy?'取消分析':'分析全部测点';$('export').disabled=!S.result||S.busy||S.exporting;$('point').disabled=S.busy||S.exporting;}
 function invalidate(){S.result=null;dispose();$('batchResults').hidden=true;$('warnings').replaceChildren();$('status').textContent='数据或设置已改变，等待重新分析。';error();enabled();}
 function table(headers,rows){return '<table><thead><tr>'+headers.map(h=>`<th>${esc(h)}</th>`).join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')+'</tbody></table>';}
 function selectOptions(options,value){return options.map(([v,name])=>`<option value="${esc(v)}"${String(v)===String(value)?' selected':''}>${esc(name)}</option>`).join('');}
@@ -25,7 +25,7 @@ function config(){
  if(missingCodes.some(x=>!Number.isFinite(x)))throw Error('缺测码须为数字，用逗号分隔。');
  if(minimum!==null&&maximum!==null&&minimum>maximum)throw Error('位移下限不能大于上限。');
  if(start!==null&&end!==null&&start>end)throw Error('开始日期不能晚于结束日期。');
- return {target:$('target').value,waterA:$('waterA').value,waterB:$('waterB').value,waterMode:$('waterMode').value,temperature:$('temperature').value,rain:$('rain').value,rainMode:$('rainMode').value,temperatureGapDays:Number($('gap').value),start,end,minimum,maximum,missingCodes,dropFlagged:$('dropFlagged').checked,trainPercent:Number($('trainPercent').value),alpha:$('alpha').value==='auto'?'auto':Number($('alpha').value)};
+ return {target:$('target').value,waterA:$('waterA').value,waterB:$('waterB').value,waterMode:$('waterMode').value,temperature:$('temperature').value,rain:$('rain').value,rainMode:$('rainMode').value,temperatureGapDays:Number($('gap').value),start,end,minimum,maximum,missingCodes,dropFlagged:$('dropFlagged').checked,trainPercent:Number($('trainPercent').value),alpha:$('alpha').value==='auto'?'auto':Number($('alpha').value),independentPeriod:Number($('independentPeriod').value)};
 }
 function refreshInventory(){
  try{
@@ -68,7 +68,8 @@ function metricRows(point){
  for(const r of point.rainScenarios)add(`${r.confirmed?'已确认':'假设'}雨量：${{sum:'求和',last:'末次',mean:'均值'}[r.aggregation]}`,r);return out;
 }
 function render(){
- const r=S.result;if(!r)return;dispose();$('overviewPlots').replaceChildren();$('pointPlots').replaceChildren();$('batchResults').hidden=false;
+ const r=S.result;if(!r)return;dispose();$('overviewPlots').replaceChildren();$('pointPlots').replaceChildren();$('independentPlots').replaceChildren();$('batchResults').hidden=false;
+ const independent=r.independentCases??[];$('independentResults').hidden=!independent.length;$('independentTable').innerHTML=table(['文件 / 序列','原始期数','周期/期','AR阶数','滚动一步RMSE','滚动五步RMSE','说明'],independent.map(c=>[c.file+' / '+c.sheet,c.count,c.result?.config.period??'—',c.result?.order??'—',fmt(c.result?.scores[0].ar.rmse),fmt(c.result?.scores[4].ar.rmse),c.error??c.scope]));plots('independentPlots',allDataIndependentCharts(independent));
  $('coverageTable').innerHTML=table(['测点','范围','有效位移日','水位齐全日','完整环境日','雨量情景日','课件模型同日基准RMSE','课件模型RMSE'],r.points.map(p=>p.error?[p.station,p.error,...Array(6).fill('—')]:[p.station,`${p.start??'—'}—${p.end??'—'}`,p.coverage.selectedDates,p.coverage.waterDates,p.coverage.environmentDates,p.coverage.rainDates,fmt(p.environment?.models.find(m=>m.kind==='TS')?.validation.rmse),fmt(p.environment?.models.find(m=>m.kind==='HTT')?.validation.rmse)]));
  plots('overviewPlots',allDataOverviewCharts(r));const p=r.points.find(p=>p.station===$('point').value)||r.points[0];if(!p)return;
  const warnings=[S.synthetic?'当前全部为模拟数据，不是真实监测结果。':'当前为本地导入数据，水位标签与单位仍需结合原资料核实。',...r.notes];
@@ -91,6 +92,7 @@ async function exportAll(){
  try{
   const audit=S.inventory.audit;zip.file('原始记录清查.csv',csv([['file','sheet','source_row','role','station','raw_date','calendar_date','selected_value','absolute','relative','ratio','source_flag','disposition'],...audit.map(a=>[a.file,a.sheet,a.row,a.role,a.station,a.date,a.day===null?'':labelDay(a.day),a.values.value,a.values.absolute,a.values.relative,a.values.ratio,a.flag,a.disposition])]));
   zip.file('复现配置.json',JSON.stringify({application:'DamMonitor all-data 1.0',synthetic:S.synthetic,config:r.config,inventory:r.inventorySummary,notes:r.notes},null,2));
+  for(const c of r.independentCases??[]){zip.file(`独立算例/${safe(c.sheet)}_模型.json`,JSON.stringify(c.result??{error:c.error,scope:c.scope},null,2));if(c.result)zip.file(`独立算例/${safe(c.sheet)}_逐期.csv`,csv([['epoch','observed','deterministic','rolling_1','rolling_5','fixed'],...c.values.map((v,i)=>[i+1,v,c.result.deterministic[i],c.result.rolling[0][i],c.result.rolling[4][i],c.result.fixed[i]])]));}
   zip.file('所有模型.json',JSON.stringify(r.points.map(p=>p.error?p:{station:p.station,baseline:p.baseline.models.map(m=>({kind:m.kind,model:m.model,cv:m.cv})),water:p.water.models.map(m=>({kind:m.kind,model:m.model,cv:m.cv})),environment:p.environment?.models.map(m=>({kind:m.kind,model:m.model,cv:m.cv})),rainScenarios:p.rainScenarios.map(s=>({aggregation:s.aggregation,confirmed:s.confirmed,assumption:s.assumption,models:s.models.map(m=>({kind:m.kind,model:m.model,cv:m.cv}))}))}),null,2));
   for(const p of r.points){
    if(p.error)continue;const folder=zip.folder(safe(p.station));

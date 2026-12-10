@@ -1,6 +1,6 @@
 import {numeric} from './data.mjs';
 import {parseDay,labelDay,alignEnvironment,runEnvironment,fitRidge,applyModel,chooseAlpha,TEMP_WINDOWS} from './environment-core.mjs';
-import {metrics} from './analysis.mjs';
+import {metrics,analyze} from './analysis.mjs';
 
 export const ROLE_NAMES={y:'位移',water:'水位',temperature:'气温',rain:'雨量',unlinked:'独立算例 / 未识别'};
 export const RAIN_LABELS={sum:'假设各条为时段增量：同日求和',last:'假设为当日累计：取末次',mean:'假设为重复日量：取均值'};
@@ -148,13 +148,29 @@ export function analyzePoint(inventory,station,config){
  const auxiliary={};for(const field of ['absolute','relative','ratio'])auxiliary[field]=dailySeries(inventory,'y',station,config,'mean',field).values.filter(r=>inRange(r.day,config));
  return {station,baseline,water,environment,environmentError,rainScenarios,ledger,quality,auxiliary,residualCorrelation,suspicious:candidateWarnings(baseline.rows,baseline.train),coverage:{validDates:y.values.length,selectedDates:rows.length,waterDates:waterRows.length,environmentDates:mainRows.length,rainDates:rainScenarios.find(s=>s.rows.length)?.rows.length??0},start:rows[0]?.label??null,end:rows.at(-1)?.label??null};
 }
+export function analyzeIndependent(inventory,config={}){
+ const result=[];
+ for(const s of inventory.sheets.filter(s=>s.role==='unlinked'&&s.dateColumn<0)){
+  const records=inventory.audit.filter(r=>r.descriptor===s.id),values=records.map(r=>r.values.value);
+  if(values.filter(Number.isFinite).length<60)continue;
+  const item={file:s.file,sheet:s.sheet,values,count:values.length,scope:'无日期，按原观测期顺序；等间隔与周期均为待核实假设，不关联外部环境。'};
+  try{
+   if(values.length>10000)throw Error('独立算例超过10,000期，请缩小输入。');
+   if(values.some(v=>!Number.isFinite(v)||(config.missingCodes??[99999,-99999]).includes(v)))throw Error('序列有无效值/缺测码，不能删除后冒充等间隔；请先核实。');
+   const period=Number(config.independentPeriod??365),train=Math.floor(values.length*(config.trainPercent??70)/100);
+   item.result=analyze(values,{train,period,maxOrder:30,horizon:5,seasonal:true});
+  }catch(e){item.error=e.message;}
+  result.push(item);
+ }return result;
+}
 export async function analyzeAll(inventory,config={},progress=()=>{}){
  const c={waterMode:'difference',trainPercent:70,alpha:1,rainMode:'scenarios',temperatureGapDays:0,includeRain:false,start:null,end:null,...config};
  if(c.waterMode==='difference'&&c.waterA&&c.waterB&&c.waterA===c.waterB)throw Error('水位差模式需要两个不同的测点。');
  if(!Number.isInteger(c.trainPercent)||c.trainPercent<30||c.trainPercent>90)throw Error('建模比例须为30—90的整数。');
- if(!inventory.stations.y.length)throw Error('未识别到位移测点，请检查工作表字段和类别。');
+ const independentCases=analyzeIndependent(inventory,c);
+ if(!inventory.stations.y.length&&!independentCases.length)throw Error('未识别到位移测点或可用独立序列，请检查工作表字段和类别。');
  if(inventory.stations.y.length>50)throw Error('一次最多分析50个位移测点，请减少工作表。');
  const points=[];
  for(const station of inventory.stations.y){progress({done:points.length,total:inventory.stations.y.length,station});await new Promise(resolve=>setTimeout(resolve,0));try{points.push(analyzePoint(inventory,station,c));}catch(e){points.push({station,error:e.message});}}
- return {config:c,points,inventorySummary:{rawRows:inventory.rawRows,canonicalRows:inventory.canonicalRows,duplicateRows:inventory.duplicateRows,conflictRecords:inventory.conflictRecords,sheets:inventory.sheets},notes:['原始记录全量入账，重复记录只计一次，冲突与无效记录保留复核。','各测点独立建模；全时段基准、水位子集、完整环境子集的指标不得直接跨日期比较。','雨量未知口径的三种结果均为假设情景，不能以误差最小反推仪器含义。','不自动删除其余极值；全时段模型可能明显受异常成果或基准变化影响。','残差相关按真实日历日配对，训练期计算；这是缺测下的成对相关诊断，不是标准等间隔ACF显著性检验。']};
+ return {config:c,points,independentCases,inventorySummary:{rawRows:inventory.rawRows,canonicalRows:inventory.canonicalRows,duplicateRows:inventory.duplicateRows,conflictRecords:inventory.conflictRecords,sheets:inventory.sheets},notes:['原始记录全量入账，重复记录只计一次，冲突与无效记录保留复核。','各测点独立建模；全时段基准、水位子集、完整环境子集的指标不得直接跨日期比较。','雨量未知口径的三种结果均为假设情景，不能以误差最小反推仪器含义。','不自动删除其余极值；全时段模型可能明显受异常成果或基准变化影响。','残差相关按真实日历日配对，训练期计算；这是缺测下的成对相关诊断，不是标准等间隔ACF显著性检验。']};
 }
