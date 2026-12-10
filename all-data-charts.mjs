@@ -22,3 +22,9 @@ export function allDataPointCharts(point){
  if(rain.length)out.push({title:'雨量口径情景的同日模型比较',subtitle:'每种口径内部使用相同日期。未知口径时仅作假设敏感性分析，不能以最小误差确认仪器含义。',full:true,option:bars(rain.map(r=>({sum:'同日求和',last:'同日末次',mean:'同日均值'})[r.aggregation]),['TS','HST','HTT','HTTR'].map(kind=>({name:{TS:'时间基准',HST:'HST',HTT:'课件模型',HTTR:'加雨量'}[kind],values:rain.map(r=>r.models.find(m=>m.kind===kind)?.validation.rmse??null)})),'验证 RMSE / mm')});
  return out;
 }
+export function allDataIndependentCharts(cases=[]){
+ return cases.filter(c=>c.result).flatMap(c=>{
+  const r=c.result,o=base();o.xAxis={type:'category',name:'观测期（等间隔假设）',data:c.values.map((_,i)=>i+1),axisLabel:{hideOverlap:true}};o.yAxis={type:'value',name:'位移（原表单位）',scale:true};o.dataZoom=[{type:'inside'},{type:'slider',bottom:8,height:15}];o.series=[{name:'原始值',values:c.values},{name:'滚动一步估计',values:r.rolling[0]}].map((s,i)=>({name:s.name,type:'line',showSymbol:false,data:s.values.map(v=>Number.isFinite(v)?v:null),itemStyle:{color:colors[i]},lineStyle:{width:1.4}}));
+  return [{title:c.sheet+'：独立序列与AR估计',subtitle:`共${c.count}期，BIC选AR(${r.order})。无日期，不与水位、气温和雨量强行对齐。`,full:true,option:o},{title:c.sheet+'：独立序列选阶',subtitle:'第8章时间序列方法；周期按观测期设置，不自动等同于天数。',full:true,option:bars(r.candidates.map(q=>q.order),[{name:'AIC',values:r.candidates.map(q=>q.aic)},{name:'BIC',values:r.candidates.map(q=>q.bic)}],'信息准则')}];
+ });
+}
