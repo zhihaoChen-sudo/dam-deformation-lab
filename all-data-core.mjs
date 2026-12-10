@@ -1,7 +1,6 @@
 import {numeric} from './data.mjs';
 import {parseDay,labelDay,alignEnvironment,runEnvironment,fitRidge,applyModel,chooseAlpha,TEMP_WINDOWS} from './environment-core.mjs';
 import {metrics,analyze} from './analysis.mjs';
-import {selectSeriesWindow} from './series-window.mjs';
 
 export const ROLE_NAMES={y:'位移',water:'水位',temperature:'气温',rain:'雨量',unlinked:'独立算例 / 未识别'};
 export const RAIN_LABELS={sum:'假设各条为时段增量：同日求和',last:'假设为当日累计：取末次',mean:'假设为重复日量：取均值'};
@@ -157,16 +156,9 @@ export function analyzeIndependent(inventory,config={}){
   const item={file:s.file,sheet:s.sheet,values,count:values.length,scope:'无日期，按原观测期顺序；等间隔与周期均为待核实假设，不关联外部环境。'};
   try{
    if(values.length>10000)throw Error('独立算例超过10,000期，请缩小输入。');
-   const period=Number(config.independentPeriod??365),train=config.independentTrain==null?Math.floor(values.length*(config.trainPercent??70)/100):Number(config.independentTrain),maxOrder=Number(config.independentMaxOrder??30),horizon=Number(config.independentHorizon??5);
-   if(!Number.isInteger(maxOrder)||!Number.isInteger(horizon))throw Error('AR阶数与滚动最大步长须为整数。');
-   const window=selectSeriesWindow(values,{train,validationCount:config.independentValidation??null});
-   if(horizon<1||horizon>30||horizon>window.validationCount)throw Error('滚动最大步长H须为1—30，且不能大于预测验证期数M。');
-   if(window.values.some(v=>!Number.isFinite(v)||(config.missingCodes??[99999,-99999]).includes(v)))throw Error('所选AR范围有无效值/缺测码，不能删除后冒充等间隔；请先核实。');
-   Object.assign(item,{usedCount:window.usedCount,trainingCount:train,validationCount:window.validationCount,unusedCount:window.unusedCount});
-   item.result=analyze(window.values,{train,period,maxOrder,horizon,seasonal:true});
-   const r=item.result;item.oneStepAll=Array(window.usedCount).fill(NaN);
-   for(let t=train;t<window.usedCount;t++){let value=r.deterministic[t];for(let j=0;j<r.phi.length;j++)value+=r.phi[j]*r.remainder[t-1-j];item.oneStepAll[t]=value;}
-   item.oneStepMetrics=metrics(window.values,item.oneStepAll);
+   if(values.some(v=>!Number.isFinite(v)||(config.missingCodes??[99999,-99999]).includes(v)))throw Error('序列有无效值/缺测码，不能删除后冒充等间隔；请先核实。');
+   const period=Number(config.independentPeriod??365),train=Math.floor(values.length*(config.trainPercent??70)/100);
+   item.result=analyze(values,{train,period,maxOrder:30,horizon:5,seasonal:true});
   }catch(e){item.error=e.message;}
   result.push(item);
  }return result;
