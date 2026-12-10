@@ -86,3 +86,11 @@ DEMO_SYNTHETIC.csv 由固定种子 20261210 的线性同余伪随机数、线性
 入口：https://zhihaochen-sudo.github.io/dam-deformation-lab/environment.html 。使用课件第8章第38页的水位四次项、四组滞后气温和相对时效回归模型，并提供HST基准、岭回归时间顺序选参、可选雨量扩展、统计分量、删组与共线性诊断。支持四文件本地导入，雨量口径须确认；原有单序列流程保留。
 
 详见 [环境因子方法与使用说明](docs/environment-analysis.md)。公开演示全部为独立生成的模拟数据，真实课程监测数据仍不上传。
+
+## 新增：全数据、多测点与全时段
+
+入口：https://zhihaochen-sudo.github.io/dam-deformation-lab/all-data.html 。一次导入多个监测Excel/CSV，遍历全部工作表、对重复导出先去重、对冲突保留复核；每个位移测点分别分析全部有效日期、水位完整日期与水位气温完整日期。各层都有同日基准，不跨子集混比误差。绝对/相对位移可切换，电容比另作原始成果复核。
+
+雨量口径未确认时，可并列比较求和、末次、均值三种**未确认假设**，不以最小误差认定记录含义。新增按年份的数据覆盖、全部测点比较与训练残差日历滞后成对相关。ZIP保存全体测点数值、原表、逐行清查和复现配置；演示仍全部为模拟数据。
+
+详见 [全数据方法与使用说明](docs/all-data-analysis.md)。新增检查：`node tests/all-data.mjs` 与 `node tests/all-data-render.mjs`。原有单序列与单测点页面继续保留。
