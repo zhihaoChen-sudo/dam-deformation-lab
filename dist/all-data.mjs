@@ -4,8 +4,8 @@ import {discoverSheets,buildInventory,ROLE_NAMES} from './all-data-core.mjs';
 import {makeAllDataDemo} from './all-data-demo.mjs';
 import {allDataOverviewCharts,allDataPointCharts,allDataIndependentCharts} from './all-data-charts.mjs';
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),fmt=(x,n=4)=>Number.isFinite(x)?x.toFixed(n):'—';
-const S={books:[],descriptors:[],inventory:null,result:null,synthetic:false,busy:false,exporting:false,loading:false,plots:[],defs:[],id:0};let worker,timer;
-const fields=['target','waterA','waterB','waterMode','temperature','rain','rainMode','gap','start','end','minimum','maximum','missingCodes','dropFlagged','trainPercent','alpha','independentPeriod'];
+const S={books:[],descriptors:[],inventory:null,result:null,synthetic:false,busy:false,exporting:false,loading:false,plots:[],defs:[],id:0,arPage:2};let worker,timer;
+const fields=['target','waterA','waterB','waterMode','temperature','rain','rainMode','gap','start','end','minimum','maximum','missingCodes','dropFlagged','trainPercent','alpha','independentPeriod','independentTrain','independentValidation','independentHorizon','independentMaxOrder'];
 function error(message=''){$('error').textContent=message;$('error').hidden=!message;}
 function dispose(){S.plots.forEach(c=>c.dispose());S.plots=[];S.defs=[];}
 function enabled(){for(const el of document.querySelectorAll('aside input,aside select,#demo,#mapping select'))el.disabled=S.busy||S.exporting||S.loading;const available=S.inventory?.stations.y.length||S.inventory?.audit.some(a=>a.role==='unlinked'&&Number.isFinite(a.values.value));$('run').disabled=(!available&&!S.busy)||S.exporting||S.loading;$('run').textContent=S.busy?'取消分析':'分析全部测点';$('export').disabled=!S.result||S.busy||S.exporting;$('point').disabled=S.busy||S.exporting;}
@@ -25,7 +25,7 @@ function config(){
  if(missingCodes.some(x=>!Number.isFinite(x)))throw Error('缺测码须为数字，用逗号分隔。');
  if(minimum!==null&&maximum!==null&&minimum>maximum)throw Error('位移下限不能大于上限。');
  if(start!==null&&end!==null&&start>end)throw Error('开始日期不能晚于结束日期。');
- return {target:$('target').value,waterA:$('waterA').value,waterB:$('waterB').value,waterMode:$('waterMode').value,temperature:$('temperature').value,rain:$('rain').value,rainMode:$('rainMode').value,temperatureGapDays:Number($('gap').value),start,end,minimum,maximum,missingCodes,dropFlagged:$('dropFlagged').checked,trainPercent:Number($('trainPercent').value),alpha:$('alpha').value==='auto'?'auto':Number($('alpha').value),independentPeriod:Number($('independentPeriod').value)};
+ return {target:$('target').value,waterA:$('waterA').value,waterB:$('waterB').value,waterMode:$('waterMode').value,temperature:$('temperature').value,rain:$('rain').value,rainMode:$('rainMode').value,temperatureGapDays:Number($('gap').value),start,end,minimum,maximum,missingCodes,dropFlagged:$('dropFlagged').checked,trainPercent:Number($('trainPercent').value),alpha:$('alpha').value==='auto'?'auto':Number($('alpha').value),independentPeriod:Number($('independentPeriod').value),independentTrain:number('independentTrain'),independentValidation:number('independentValidation'),independentHorizon:Number($('independentHorizon').value),independentMaxOrder:Number($('independentMaxOrder').value)};
 }
 function refreshInventory(){
  try{
@@ -43,7 +43,7 @@ async function importFiles(files){
   S.synthetic=false;S.books=next;S.descriptors=discoverSheets(S.books);mapping();$('fileNames').textContent=S.books.map(b=>b.name).join('、');refreshInventory();invalidate();
  }catch(e){error(e.message);}finally{S.loading=false;$('files').value='';enabled();}
 }
-function demo(){if(S.busy)return;S.synthetic=true;S.books=makeAllDataDemo();S.descriptors=discoverSheets(S.books);mapping();for(const id of ['start','end','minimum','maximum'])$(id).value='';$('target').value='absolute';$('rainMode').value='scenarios';$('alpha').value='1';$('waterMode').value='difference';$('gap').value='0';$('fileNames').textContent='五测点模拟位移、重复导出、水位、气温与双记录雨量；全部为模拟数据。';refreshInventory();invalidate();}
+function demo(){if(S.busy)return;S.synthetic=true;S.books=makeAllDataDemo();S.descriptors=discoverSheets(S.books);mapping();for(const id of ['start','end','minimum','maximum','independentTrain','independentValidation'])$(id).value='';$('independentHorizon').value='5';$('independentMaxOrder').value='30';$('independentPeriod').value='365';$('target').value='absolute';$('rainMode').value='scenarios';$('alpha').value='1';$('waterMode').value='difference';$('gap').value='0';$('fileNames').textContent='五测点模拟位移、重复导出、水位、气温与双记录雨量；全部为模拟数据。';refreshInventory();invalidate();}
 function run(){
  if(S.busy){worker?.terminate();clearTimeout(timer);S.id++;S.busy=false;$('status').textContent='分析已取消，可以调整后重算。';enabled();return;}
  try{
@@ -69,7 +69,21 @@ function metricRows(point){
 }
 function render(){
  const r=S.result;if(!r)return;dispose();$('overviewPlots').replaceChildren();$('pointPlots').replaceChildren();$('independentPlots').replaceChildren();$('batchResults').hidden=false;
- const independent=r.independentCases??[];$('independentResults').hidden=!independent.length;$('independentTable').innerHTML=table(['文件 / 序列','原始期数','周期/期','AR阶数','滚动一步RMSE','滚动五步RMSE','说明'],independent.map(c=>[c.file+' / '+c.sheet,c.count,c.result?.config.period??'—',c.result?.order??'—',fmt(c.result?.scores[0].ar.rmse),fmt(c.result?.scores[4].ar.rmse),c.error??c.scope]));plots('independentPlots',allDataIndependentCharts(independent));
+ const independent=r.independentCases??[];$('independentResults').hidden=!independent.length;
+ $('independentTable').innerHTML=table(['文件 / 序列','源总期数','建模N','预测验证M','范围外未使用','AR阶数','拟合RMSE','全部M期一步RMSE','说明'],independent.map(c=>[c.file+' / '+c.sheet,c.count,c.trainingCount??'—',c.validationCount??'—',c.unusedCount??'—',c.result?.order??'—',fmt(c.result?.fitMetrics.rmse),fmt(c.oneStepMetrics?.rmse),c.error??c.scope]));
+ const oldCase=$('independentCase').value;$('independentCase').innerHTML=selectOptions(independent.map((c,i)=>[i,c.file+' / '+c.sheet]),oldCase||'0');
+ const current=independent[Number($('independentCase').value)]??independent[0],mode=$('independentMode').value;
+ $('independentModeWrap').hidden=S.arPage!==4;for(const el of document.querySelectorAll('[data-ar-page]'))el.setAttribute('aria-selected',String(Number(el.dataset.arPage)===S.arPage));
+ if(current?.result){
+  const ar=current.result,headers=['任务','步长/期','样本数','RMSE/mm','MAE/mm','偏差/mm','最大绝对误差/mm'],row=(name,h,m)=>[name,h,m.count,fmt(m.rmse,6),fmt(m.mae,6),fmt(m.bias,6),fmt(m.maximum,6)];
+  $('independentNote').textContent=`源${current.count}期，本次前${current.trainingCount}期建模、随后${current.validationCount}期预测检验（第${current.trainingCount+1}—${current.usedCount}期），范围外${current.unusedCount}期仍保留；最大步长H=${ar.config.horizon}。`;
+  if(S.arPage===2)$('independentMetrics').innerHTML=table(['候选AR阶数','AIC','BIC','选择'],ar.candidates.map(c=>[c.order,fmt(c.aic,6),fmt(c.bic,6),c.order===ar.order?'BIC最小，已选中':'']));
+  else if(S.arPage===3){$('independentMetrics').innerHTML=table(headers,[row('建模段拟合',0,ar.fitMetrics)]);$('independentNote').textContent+=` 最前${ar.order}期用于形成滞后历史，未计入拟合精度；拟合样本${ar.fitMetrics.count}期。`;}
+  else if(mode==='oneStep'){$('independentMetrics').innerHTML=table(headers,[row('滚动一步，全部M期',1,current.oneStepMetrics)]);}
+  else if(mode==='fixed'){$('independentMetrics').innerHTML=table(headers,[row('固定起点，全M期递推',0,ar.fixedMetrics)]);}
+  else{$('independentMetrics').innerHTML=table(headers,ar.scores.map(s=>row('多步滚动，共同预测起点',s.horizon,s.ar)));$('independentNote').textContent+=` 各步长共享M−H+1=${ar.commonOrigins}个预测起点；这与全部M期一步精度的评价样本不同。`;}
+  plots('independentPlots',allDataIndependentCharts([current],{page:S.arPage,fixed:mode==='fixed',oneStep:mode==='oneStep'}));
+ }else{for(const id of ['independentMetrics','independentNote'])$(id).replaceChildren();}
  $('coverageTable').innerHTML=table(['测点','范围','有效位移日','水位齐全日','完整环境日','雨量情景日','课件模型同日基准RMSE','课件模型RMSE'],r.points.map(p=>p.error?[p.station,p.error,...Array(6).fill('—')]:[p.station,`${p.start??'—'}—${p.end??'—'}`,p.coverage.selectedDates,p.coverage.waterDates,p.coverage.environmentDates,p.coverage.rainDates,fmt(p.environment?.models.find(m=>m.kind==='TS')?.validation.rmse),fmt(p.environment?.models.find(m=>m.kind==='HTT')?.validation.rmse)]));
  plots('overviewPlots',allDataOverviewCharts(r));const p=r.points.find(p=>p.station===$('point').value)||r.points[0];if(!p)return;
  const warnings=[S.synthetic?'当前全部为模拟数据，不是真实监测结果。':'当前为本地导入数据，水位标签与单位仍需结合原资料核实。',...r.notes];
@@ -92,7 +106,15 @@ async function exportAll(){
  try{
   const audit=S.inventory.audit;zip.file('原始记录清查.csv',csv([['file','sheet','source_row','role','station','raw_date','calendar_date','selected_value','absolute','relative','ratio','source_flag','disposition'],...audit.map(a=>[a.file,a.sheet,a.row,a.role,a.station,a.date,a.day===null?'':labelDay(a.day),a.values.value,a.values.absolute,a.values.relative,a.values.ratio,a.flag,a.disposition])]));
   zip.file('复现配置.json',JSON.stringify({application:'DamMonitor all-data 1.0',synthetic:S.synthetic,config:r.config,inventory:r.inventorySummary,notes:r.notes},null,2));
-  for(const c of r.independentCases??[]){zip.file(`独立算例/${safe(c.sheet)}_模型.json`,JSON.stringify(c.result??{error:c.error,scope:c.scope},null,2));if(c.result)zip.file(`独立算例/${safe(c.sheet)}_逐期.csv`,csv([['epoch','observed','deterministic','rolling_1','rolling_5','fixed'],...c.values.map((v,i)=>[i+1,v,c.result.deterministic[i],c.result.rolling[0][i],c.result.rolling[4][i],c.result.fixed[i]])]));}
+  for(const c of r.independentCases??[]){
+   const prefix=`独立算例/${safe(c.sheet)}`,finite=v=>Number.isFinite(v)?v:'';
+   zip.file(prefix+'_模型.json',JSON.stringify({sourceCount:c.count,usedCount:c.usedCount,trainingCount:c.trainingCount,validationCount:c.validationCount,unusedCount:c.unusedCount,oneStepMetrics:c.oneStepMetrics,result:c.result,error:c.error,scope:c.scope},null,2));
+   if(!c.result)continue;
+   zip.file(prefix+'_逐期.csv',csv([['epoch','observed','segment','deterministic','fitted','one_step_all_M',...c.result.rolling.map((_,i)=>'common_origin_h'+(i+1)),'fixed'],...c.values.map((v,i)=>[i+1,v,i<c.trainingCount?'training':i<c.usedCount?'validation':'outside_requested_window',...([c.result.deterministic[i],c.result.fitted[i],c.oneStepAll[i],...c.result.rolling.map(series=>series[i]),c.result.fixed[i]].map(finite))])]));
+   zip.file(prefix+'_选阶.csv',csv([['AR_order','AIC','BIC','selected'],...c.result.candidates.map(a=>[a.order,a.aic,a.bic,a.order===c.result.order])]));
+   const scoreRow=(name,h,m)=>[name,h,m.count,m.rmse,m.mae,m.bias,m.maximum];
+   zip.file(prefix+'_精度.csv',csv([['task','horizon','count','RMSE','MAE','bias','maximum'],scoreRow('training_fit',0,c.result.fitMetrics),scoreRow('one_step_all_M',1,c.oneStepMetrics),scoreRow('fixed_origin_all_M',0,c.result.fixedMetrics),...c.result.scores.map(s=>scoreRow('rolling_common_origins',s.horizon,s.ar))]));
+  }
   zip.file('所有模型.json',JSON.stringify(r.points.map(p=>p.error?p:{station:p.station,baseline:p.baseline.models.map(m=>({kind:m.kind,model:m.model,cv:m.cv})),water:p.water.models.map(m=>({kind:m.kind,model:m.model,cv:m.cv})),environment:p.environment?.models.map(m=>({kind:m.kind,model:m.model,cv:m.cv})),rainScenarios:p.rainScenarios.map(s=>({aggregation:s.aggregation,confirmed:s.confirmed,assumption:s.assumption,models:s.models.map(m=>({kind:m.kind,model:m.model,cv:m.cv}))}))}),null,2));
   for(const p of r.points){
    if(p.error)continue;const folder=zip.folder(safe(p.station));
@@ -108,4 +130,4 @@ async function exportAll(){
   download(await zip.generateAsync({type:'blob',compression:'DEFLATE'}),'全数据分析.zip');$('status').textContent='已生成全部测点结果、原始表、清查和配置ZIP。';
  }catch(e){error('导出未完成：'+e.message);}finally{S.exporting=false;enabled();}
 }
-for(const id of fields)$(id).onchange=()=>{refreshInventory();invalidate();};$('files').onchange=e=>importFiles(e.target.files);$('demo').onclick=demo;$('run').onclick=run;$('export').onclick=exportAll;$('point').onchange=render;$('help').onclick=()=>$('helpDialog').showModal();$('closeHelp').onclick=()=>$('helpDialog').close();let resize;window.addEventListener('resize',()=>{clearTimeout(resize);resize=setTimeout(()=>S.plots.forEach(c=>c.resize()),100);});demo();
+for(const id of fields)$(id).onchange=()=>{refreshInventory();invalidate();};for(const el of document.querySelectorAll('[data-ar-page]'))el.onclick=()=>{S.arPage=Number(el.dataset.arPage);render();};$('independentCase').onchange=render;$('independentMode').onchange=render;$('files').onchange=e=>importFiles(e.target.files);$('demo').onclick=demo;$('run').onclick=run;$('export').onclick=exportAll;$('point').onchange=render;$('help').onclick=()=>$('helpDialog').showModal();$('closeHelp').onclick=()=>$('helpDialog').close();let resize;window.addEventListener('resize',()=>{clearTimeout(resize);resize=setTimeout(()=>S.plots.forEach(c=>c.resize()),100);});demo();

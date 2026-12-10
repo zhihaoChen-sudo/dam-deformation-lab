@@ -1,6 +1,6 @@
 import {makeEnvironmentDemo} from './environment-demo.mjs';
 // All five sites and duplicate exports below are invented independently.
-export function makeAllDataDemo(n=1100){
+export function makeAllDataDemo(n=1600){
  const source=makeEnvironmentDemo(n).sheets[0].rows.slice(1),sheets=[];
  for(let k=0;k<5;k++){
   const name=`DEMO-${k+1}`,rows=[['测点名称','观测时间','电容比','相对位移(mm)','绝对位移(mm)']];

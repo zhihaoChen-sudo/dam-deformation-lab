@@ -19,7 +19,7 @@ function logGammaHalfInteger(a){let out=Number.isInteger(a)?0:.5*Math.log(PI);fo
 function gammaQ(a,x){if(x<=0)return 1;const factor=Math.exp(-x+a*Math.log(x)-logGammaHalfInteger(a));if(x<a+1){let sum=1/a,term=sum,ap=a;for(let n=1;n<300;n++){ap++;term*=x/ap;sum+=term;if(Math.abs(term)<Math.abs(sum)*1e-14)break;}return clamp(1-sum*factor,0,1);}let b=x+1-a,c=1e300,d=1/b,h=d;for(let i=1;i<300;i++){const an=-i*(i-a);b+=2;d=an*d+b;if(Math.abs(d)<1e-300)d=1e-300;c=b+an/c;if(Math.abs(c)<1e-300)c=1e-300;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<1e-14)break;}return clamp(factor*h,0,1);}
 export function analyze(y,config){const cfg={...config},n=y.length;
  if(cfg.train<40||cfg.train>=n)throw Error('Training count must be at least 40 and smaller than the series length.');
- if(cfg.horizon<1||cfg.horizon>30||n-cfg.train<cfg.horizon+5)throw Error('At least horizon + 5 held-out observations are required (horizon 1..30).');
+ if(cfg.horizon<1||cfg.horizon>30||n-cfg.train<cfg.horizon)throw Error('Held-out observations must cover the maximum horizon (horizon 1..30).');
  if(!Number.isFinite(cfg.period)||cfg.period<2)throw Error('Period must be a finite number >= 2 observations.');
  if(cfg.maxOrder<1||cfg.maxOrder>100)throw Error('Maximum AR order must be 1..100.');
  if(y.some(v=>!Number.isFinite(v)))throw Error('Input contains non-finite values. Inspect data before modeling.');
