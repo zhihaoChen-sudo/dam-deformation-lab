@@ -1,5 +1,4 @@
 import {environmentCharts} from './environment-charts.mjs';
-import {chartDefs,optionFor} from './charts.mjs';
 const colors=['#377da8','#31a594','#d79a4e','#8e87be','#c96b7c'];
 const base=()=>({animation:false,backgroundColor:'#fff',textStyle:{fontFamily:'Microsoft YaHei UI,PingFang SC,Arial,sans-serif',fontSize:14},tooltip:{trigger:'axis',confine:true},legend:{top:12,left:18},grid:{left:70,right:30,top:70,bottom:70}});
 function bars(labels,traces,unit){const o=base();o.xAxis={type:'category',data:labels,axisLabel:{interval:0,hideOverlap:true}};o.yAxis={type:'value',name:unit,splitLine:{lineStyle:{color:'#e8eef3'}}};o.series=traces.map((t,i)=>({name:t.name,type:'bar',data:t.values,barMaxWidth:35,itemStyle:{color:colors[i%colors.length]}}));return o;}
@@ -23,11 +22,9 @@ export function allDataPointCharts(point){
  if(rain.length)out.push({title:'雨量口径情景的同日模型比较',subtitle:'每种口径内部使用相同日期。未知口径时仅作假设敏感性分析，不能以最小误差确认仪器含义。',full:true,option:bars(rain.map(r=>({sum:'同日求和',last:'同日末次',mean:'同日均值'})[r.aggregation]),['TS','HST','HTT','HTTR'].map(kind=>({name:{TS:'时间基准',HST:'HST',HTT:'课件模型',HTTR:'加雨量'}[kind],values:rain.map(r=>r.models.find(m=>m.kind===kind)?.validation.rmse??null)})),'验证 RMSE / mm')});
  return out;
 }
-export function allDataIndependentCharts(cases=[],{page=2,fixed=false,oneStep=false}={}){
+export function allDataIndependentCharts(cases=[]){
  return cases.filter(c=>c.result).flatMap(c=>{
-  const r=c.result,values=c.values.slice(0,c.usedCount??c.values.length),d={values,labels:values.map((_,i)=>String(i+1)),dated:false};
-  const defs=chartDefs(page,d,r,fixed);
-  if(page===4&&oneStep&&c.oneStepAll){defs[0].title='全部M期的滚动一步预测';defs[0].subtitle='每期使用此前已观测值更新历史，系数保持不变；与固定起点递推属于不同预测任务。';defs[0].traces=[{name:'观测位移',y:values,color:colors[0]},{name:'滚动一步预测',y:c.oneStepAll,color:colors[1]}];defs[1].title='全部M期的一步预测误差';defs[1].subtitle='预测减观测；覆盖第N+1至N+M期。';defs[1].traces=[{name:'一步误差',y:values.map((y,i)=>Number.isFinite(c.oneStepAll[i])?c.oneStepAll[i]-y:null),color:colors[4]}];}
-  return defs.map(def=>({title:c.sheet+'：'+(def.title==='剩余序列自相关 ACF'?'自相关 ACF（原说明PCF）':def.title),subtitle:def.subtitle,full:def.full,option:optionFor(def,false)}));
+  const r=c.result,o=base();o.xAxis={type:'category',name:'观测期（等间隔假设）',data:c.values.map((_,i)=>i+1),axisLabel:{hideOverlap:true}};o.yAxis={type:'value',name:'位移（原表单位）',scale:true};o.dataZoom=[{type:'inside'},{type:'slider',bottom:8,height:15}];o.series=[{name:'原始值',values:c.values},{name:'滚动一步估计',values:r.rolling[0]}].map((s,i)=>({name:s.name,type:'line',showSymbol:false,data:s.values.map(v=>Number.isFinite(v)?v:null),itemStyle:{color:colors[i]},lineStyle:{width:1.4}}));
+  return [{title:c.sheet+'：独立序列与AR估计',subtitle:`共${c.count}期，BIC选AR(${r.order})。无日期，不与水位、气温和雨量强行对齐。`,full:true,option:o},{title:c.sheet+'：独立序列选阶',subtitle:'第8章时间序列方法；周期按观测期设置，不自动等同于天数。',full:true,option:bars(r.candidates.map(q=>q.order),[{name:'AIC',values:r.candidates.map(q=>q.aic)},{name:'BIC',values:r.candidates.map(q=>q.bic)}],'信息准则')}];
  });
 }

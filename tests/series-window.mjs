@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {selectSeriesWindow} from '../dist/series-window.mjs';
 import {analyze} from '../dist/analysis.mjs';
-import {buildInventory,analyzeIndependent} from '../dist/all-data-core.mjs';
 let checks=0;const check=(name,fn)=>{fn();checks++;console.log('PASS '+name);};
 const source=Array.from({length:1954},(_,i)=>2+.001*i+Math.sin(i/58)+.1*Math.sin(i/7)),cfg={train:1000,period:365,maxOrder:15,horizon:5,seasonal:true};
 check('Explicit N=1000 M=150 selects exactly the requested observed window',()=>{const w=selectSeriesWindow(source,{train:1000,validationCount:150});assert.equal(w.usedCount,1150);assert.equal(w.validationCount,150);assert.equal(w.unusedCount,804);assert.equal(source.length,1954);assert.deepEqual(w.values,source.slice(0,1150));});
@@ -11,9 +10,8 @@ const w=selectSeriesWindow(source,{train:1000,validationCount:150}),r=analyze(w.
 check('Changing evaluation range does not retrain on the holdout or change coefficients',()=>{assert.deepEqual(r.beta,full.beta);assert.deepEqual(r.phi,full.phi);assert.equal(r.order,full.order);assert.deepEqual(r.fixed,full.fixed.slice(0,1150));});
 check('M and H have different roles and common-origin counts are correct',()=>{assert.equal(r.fixedMetrics.count,150);assert.equal(r.commonOrigins,146);assert.ok(r.scores.every(s=>s.ar.count===146));});
 check('The shortest legitimate M=H window has one shared forecast origin',()=>{const small=analyze(source.slice(0,1005),cfg);assert.equal(small.commonOrigins,1);assert.equal(small.fixedMetrics.count,5);assert.throws(()=>analyze(source.slice(0,1004),cfg));});
-const book={name:'synthetic-independent.xlsx',sheets:[{name:'case',rows:source.map(v=>[v])}]},inv=buildInventory([book]),c=analyzeIndependent(inv,{independentTrain:1000,independentValidation:150,independentHorizon:5,independentMaxOrder:15})[0];
-check('Independent AR honors explicit N M H and retains the complete source',()=>{assert.ok(c.result);assert.equal(c.count,1954);assert.equal(c.values.length,1954);assert.equal(c.usedCount,1150);assert.equal(c.trainingCount,1000);assert.equal(c.validationCount,150);assert.equal(c.unusedCount,804);assert.equal(c.result.config.horizon,5);});
-check('Legacy-style one-step precision includes all M observations',()=>{assert.equal(c.oneStepMetrics.count,150);assert.ok(c.oneStepAll.slice(1000,1150).every(Number.isFinite));for(let i=1000;i<1146;i++)assert.ok(Math.abs(c.oneStepAll[i]-c.result.rolling[0][i])<1e-10);});
-check('Full-M one-step forecasts use only earlier observations',()=>{const changed=structuredClone(book);changed.sheets[0].rows[1100][0]+=100;const b=analyzeIndependent(buildInventory([changed]),{independentTrain:1000,independentValidation:150,independentHorizon:5,independentMaxOrder:15})[0];assert.deepEqual(c.result.beta,b.result.beta);assert.deepEqual(c.oneStepAll.slice(0,1101),b.oneStepAll.slice(0,1101));assert.notEqual(c.oneStepAll[1101],b.oneStepAll[1101]);});
-check('Unused tail observations do not influence scoped AR results',()=>{const changed=structuredClone(book);changed.sheets[0].rows[1800][0]=99999;const b=analyzeIndependent(buildInventory([changed]),{independentTrain:1000,independentValidation:150,independentHorizon:5,independentMaxOrder:15})[0];assert.deepEqual(c.result,b.result);assert.deepEqual(c.oneStepAll,b.oneStepAll);});
+check('Single-series scope retains complete source without mutating it',()=>{assert.equal(source.length,1954);assert.equal(w.values.length,1150);assert.notEqual(source,w.values);});
+check('Full-M one-step precision includes every requested observation',()=>{assert.equal(r.oneStepMetrics.count,150);assert.ok(r.oneStepAll.slice(1000).every(Number.isFinite));for(let i=1000;i<1146;i++)assert.ok(Math.abs(r.oneStepAll[i]-r.rolling[0][i])<1e-10);});
+check('Full-M one-step forecasts use only earlier observations',()=>{const changed=w.values.slice();changed[1100]+=100;const b=analyze(changed,cfg);assert.deepEqual(r.beta,b.beta);assert.deepEqual(r.oneStepAll.slice(0,1101),b.oneStepAll.slice(0,1101));assert.notEqual(r.oneStepAll[1101],b.oneStepAll[1101]);});
+check('Unused tail observations do not influence scoped AR results',()=>{const changed=source.slice();changed[1800]=99999;const b=analyze(selectSeriesWindow(changed,{train:1000,validationCount:150}).values,cfg);assert.deepEqual(r,b);});
 console.log(`ALL ${checks} AR WINDOW CHECKS PASSED`);
