@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>全数据分析 · Deformation Lab</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="environment.css"><link rel="stylesheet" href="all-data.css"></head>
+<body><header><a class="brand" href="index.html"><img src="icon.svg" width="34" height="34" alt=""><span>大坝位移分析<small>DEFORMATION LAB</small></span></a><nav><a href="index.html">单序列</a><a href="environment.html">单测点环境解释</a><strong>全数据分析</strong></nav><button id="help">课件依据与使用说明</button></header>
+<div class="layout"><aside>
+ <div class="aside-heading"><h2>全部文件一起导入</h2><button id="demo" class="text-button">模拟演示</button></div>
+ <p class="muted">选择位移、气温、水位、雨量等全部 Excel/CSV；可同时选择两个位移导出文件，重复记录不会重复建模。</p>
+ <label>监测文件（可多选）<input id="files" type="file" multiple accept=".xls,.xlsx,.csv,.tsv"></label><p id="fileNames" class="field-note">尚未载入</p>
+ <details open class="settings"><summary>因子与成果设置</summary>
+ <label>位移成果<select id="target"><option value="absolute">绝对位移（默认识别列）</option><option value="relative">相对位移（表中存在时）</option></select></label>
+ <label>水位 A 测点<select id="waterA"></select></label><label>水位 B 测点<select id="waterB"></select></label>
+ <label>水位变量<select id="waterMode"><option value="difference">A－B（对应关系待核实）</option><option value="first">仅 A</option><option value="second">仅 B</option></select></label>
+ <label>气温测点<select id="temperature"></select></label><label>雨量测点<select id="rain"></select></label>
+ <label>雨量如何进入分析<select id="rainMode"><option value="scenarios">口径待确认：并列计算三种假设</option><option value="off">仅做数据清查，暂不回归</option><option value="sum">已确认时段增量：同日求和</option><option value="last">已确认当日累计：同日末次</option><option value="mean">已确认重复日量：同日均值</option></select></label>
+ <p class="field-note">“三种假设”不会把待确认改成已确认。跨日不清零的累计仪表需另行差分处理，当前三种口径都不能替代这一步。</p>
+ <label>气温缺测<select id="gap"><option value="0">不补值（默认）</option><option value="1">仅过去值保持，最多1天</option><option value="2">仅过去值保持，最多2天</option><option value="7">仅过去值保持，最多7天</option></select></label>
+ <div class="two"><label>起始日期<input id="start" type="date"></label><label>结束日期<input id="end" type="date"></label></div><p class="field-note">留空使用全部日期，不截取最长连续段；环境不足的日期仍进入位移基准分析。</p>
+ <div class="two"><label>位移下限 / mm<input id="minimum" type="number" step="any" placeholder="不限"></label><label>位移上限 / mm<input id="maximum" type="number" step="any" placeholder="不限"></label></div>
+ <label>缺测码<input id="missingCodes" value="99999,-99999"></label><label class="check"><input id="dropFlagged" type="checkbox" checked>排除原表超量程、粗差、未计算记录</label>
+ <div class="two"><label>前段建模 / %<input id="trainPercent" type="number" min="30" max="90" value="70"></label><label>岭参数 α<select id="alpha"><option value="1">1（固定）</option><option value="auto">建模段内自动选择</option><option value="0.01">0.01</option><option value="0.1">0.1</option><option value="10">10</option><option value="100">100</option></select></label></div>
+ </details><button id="run" class="primary" disabled>分析全部测点</button><p id="status" role="status">正在准备…</p><div class="local-note">所有文件仅在本浏览器读取。公开演示使用模拟数据，真实课程记录不会上传到 GitHub。</div>
+</aside><main>
+ <div class="page-heading"><div><p class="eyebrow">ALL SITES · ALL DATES · TRACEABLE DATA</p><h1>全数据分析</h1><p>以第8章的数据检核、环境回归和时间相关性分析为主线。</p></div><div class="main-actions"><button id="export" class="dark" disabled>导出全数据分析</button></div></div>
+ <div class="context-note"><strong>“全部使用”怎样理解</strong><span>全部原始记录进入清查；每个测点分别分析。重复、无效和冲突记录保留说明；环境量不足的日期不凭空补齐。电容比和相对位移作为成果复核，雨量未知口径作为假设情景。</span></div>
+ <div id="error" class="error" hidden role="alert"></div>
+ <div class="kpis"><div><span>原始记录入账</span><strong id="rawN">—</strong><small>包含待复核和重复记录</small></div><div><span>位移测点</span><strong id="pointN">—</strong><small>分别建模，不混成一条序列</small></div><div><span>重复导出记录</span><strong id="duplicateN">—</strong><small>先去重，再进行日汇总</small></div><div><span>冲突记录</span><strong id="conflictN">—</strong><small>保留复核，不自动选一个值</small></div></div>
+ <section class="quality-panel"><h2>文件、工作表与字段清单</h2><p class="section-note">自动识别后可修改类别和列。独立算例未确认与环境文件属于同一对象时，不自动混合。未知表也计入原始清查。</p><div id="mapping" class="table-scroll"></div></section>
+ <section id="batchResults" hidden>
+ <h2>全部测点覆盖与结果</h2><p class="section-note">全时段基准、水位子集、完整环境子集使用的日期不同，跨子集的 RMSE 不直接比较。比较某类模型时请看同一行中的共同日期结果。</p><div id="coverageTable" class="table-scroll"></div><div id="overviewPlots" class="plot-grid"></div>
+ <div class="result-toolbar"><label>展开一个测点<select id="point"></select></label><span id="range" class="section-note"></span></div>
+ <div id="warnings"></div><h2>同日对照与雨量情景</h2><div id="comparisonTable" class="table-scroll"></div><h2>原始成果与缺测去向</h2><div id="qualityTable" class="table-scroll"></div><details class="ledger"><summary>逐日显示能否进入环境模型（前300日，完整记录见导出）</summary><div id="ledger" class="table-scroll"></div></details>
+ <h2>图表与模型解释</h2><div id="pointPlots" class="plot-grid"></div>
+ </section><footer>第8章重点：第2页数据检核；第21—38页趋势、回归、因子与共线性；第39—62页时间相关性与AR分析。<br>本页增加全量清查、批量比较与日历残差相关诊断；原有AR程序和单测点页面继续保留。</footer>
+</main></div>
+<dialog id="helpDialog"><div class="dialog-heading"><h2>怎样做到全量、可解释</h2><button id="closeHelp" aria-label="关闭说明">×</button></div><div class="help-body">
+<h3>全部文件、全部测点、全部日期</h3><p>选择两份位移导出、气温、水位和雨量文件。每个工作表均进入清查；同测点同时间同成果只计一次。存在冲突时保留来源并排除建模。各位移测点单独建模，不把不同测点串在一起。</p>
+<h3>环境不齐全的日期怎么办</h3><p>完整位移日期用于趋势＋年周期基准；水位完整日期用于水位模型；水位和四个历史气温窗口都完整时用于第38页课件模型。三层各自报告同日基准，不拿不同时段的误差证明改进。无法建模的原始记录仍在清查与导出中。</p>
+<h3>雨量也使用，但含义尚未确认</h3><p>三种假设分别是时段增量求和、当日累计取末次、重复日量取均值。每种假设内比较有无雨量的模型，不以哪个误差小决定仪器记录含义。若是跨日累计读数，必须另做差分、复位与时段核实，当前结果不适用。没有记录的日子不补零。</p>
+<h3>课件模型与时间相关性</h3><p>第38页：水位四次项＋前0—1、2—7、8—30、31—60日平均气温＋θ、lnθ。采用标准化岭回归，前段建模、后段检验。第39页起强调时间依赖，因此另画训练残差的真实日历滞后成对相关，列出每个滞后的配对数。它是缺测下的诊断，不能直接套用标准ACF检验。</p>
+<h3>成果复核与解释边界</h3><p>电容比、相对位移、绝对位移来自测量和换算链条，用于检查成果一致性，不作为三个独立环境原因。除缺测码、原始质量标记和明确设置范围外，极值只提示，不自动剔除。分量是统计关联，既不是独立因果贡献，也不等同于安全结论或未知环境下的未来预报。</p>
+</div></dialog>
+<script src="vendor/echarts.min.js"></script><script src="vendor/xlsx.full.min.js"></script><script src="vendor/jszip.min.js"></script><script type="module" src="all-data.mjs"></script></body></html>

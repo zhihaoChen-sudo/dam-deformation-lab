@@ -35,8 +35,8 @@ export function aggregateSheet(sheet,config={}){
  return {values,quality,aggregation};
 }
 export function alignEnvironment(input,config={}){
- const {waterMode='difference',includeRain=false,temperatureGapDays=0,start=null,end=null,rainConfirmed=false}=config;
- if(includeRain&&!rainConfirmed)throw Error('请先确认雨量记录含义和日汇总方式，再启用雨量回归。');
+ const {waterMode='difference',includeRain=false,temperatureGapDays=0,start=null,end=null,rainConfirmed=false,rainScenario=null}=config;
+ if(includeRain&&!rainConfirmed&&!['sum','last','mean'].includes(rainScenario))throw Error('请先确认雨量记录含义和日汇总方式，再启用雨量回归。');
  if(!Number.isInteger(temperatureGapDays)||temperatureGapDays<0||temperatureGapDays>7)throw Error('气温向前保持上限须为 0—7 日。');
  const maps={};for(const name of ['y','waterA','waterB','temperature','rain'])maps[name]=new Map((input[name]?.values||[]).map(q=>[q.day,q.value]));
  if(!maps.y.size||!maps.waterA.size||!maps.temperature.size)throw Error('请先准备位移、水位 A 和气温数据。');
@@ -55,7 +55,7 @@ export function alignEnvironment(input,config={}){
  }
  quality.temperatureFilledDays=filledDays.size;if(rows.length<100)throw Error(`按日期和滞后窗口对齐后仅 ${rows.length} 条可用记录，至少需要 100 条。可检查字段、记录范围、缺测与气温补值设置。`);
  if(rows.length>10000)throw Error('本版最多分析 10,000 条对齐记录，请缩小日期区间。');
- return {rows,quality,origin,label:labelDay(origin),config:{waterMode,includeRain,temperatureGapDays,start,end,rainConfirmed}};
+ return {rows,quality,origin,label:labelDay(origin),config:{waterMode,includeRain,temperatureGapDays,start,end,rainConfirmed,rainScenario}};
 }
 function definitions(kind){
  const a=[];if(kind!=='TS')for(let k=1;k<=4;k++)a.push({name:`标准化水位的 ${k} 次项`,group:'water',key:'water',power:k});
