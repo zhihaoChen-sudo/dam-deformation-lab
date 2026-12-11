@@ -62,6 +62,8 @@ try{
  assert.equal(await page.locator('#magnitude').innerText(),'4.674');
  assert.equal(await page.locator('#pointDetails tbody tr').count(),5);
  assert.equal(await page.locator('#sceneFallback').isVisible(),false);
+ assert.ok((await page.locator('#play').boundingBox()).height<50);
+ assert.ok((await page.locator('#time').boundingBox()).width>300);
  const sceneBefore=await page.locator('#scene').screenshot();
  await page.locator('#sceneMode').selectOption('points');
  assert.equal(await page.locator('#heightRule').isDisabled(),true);
