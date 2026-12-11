@@ -3,3 +3,5 @@
 .tabs .environment-link{display:inline-flex;align-items:center;flex-shrink:0;padding:12px 15px;text-decoration:none;color:#247f86;font-size:14px;border-bottom:2px solid transparent;font-weight:600}.tabs .environment-link:hover{border-color:#247f86;background:#edf6f6}
 
 #precisionSummary{margin:0 0 18px;border:1px solid #dce6ec;border-radius:7px;max-height:none}.result-details{margin-top:20px;background:#fff;border:1px solid #e2e8ed;border-radius:7px}.result-heading{padding:18px 21px;display:flex;justify-content:space-between;align-items:center;gap:15px}.result-heading h2{margin:0;color:#26475d;font-size:1rem}.result-heading p{font-size:.8rem;color:#738896;margin:7px 0 0}.result-details .table-scroll{margin:0 20px 20px;max-height:390px}@media(max-width:720px){.result-heading{align-items:flex-start;flex-direction:column}.field-grid{grid-template-columns:1fr 1fr}}
+
+.manual-link{display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
