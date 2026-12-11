@@ -1,6 +1,6 @@
 """Build the current website manual using only public synthetic results and plots."""
 from pathlib import Path
-import json, html
+import json, html, re
 from xml.sax.saxutils import escape
 from PIL import Image, ImageOps, ImageDraw
 import cairosvg
@@ -20,6 +20,22 @@ if not font.exists():
     raise RuntimeError('Install fonts-wqy-microhei before generating the manual.')
 pdfmetrics.registerFont(TTFont('Body',str(font),subfontIndex=0))
 pdfmetrics.registerFontFamily('Body',normal='Body',bold='Body',italic='Body',boldItalic='Body')
+pdfmetrics.registerFont(TTFont('Latin','/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'))
+body_chars=pdfmetrics.getFont('Body').face.charWidths
+latin_chars=pdfmetrics.getFont('Latin').face.charWidths
+def safe_markup(text):
+    parts=re.split(r'(<[^>]+>)',text)
+    for i in range(0,len(parts),2):
+        out=[]
+        for ch in parts[i]:
+            if ord(ch) not in body_chars and ch not in '\n\r\t':
+                if ord(ch) not in latin_chars:
+                    raise ValueError(f'No font glyph for {ch!r} U+{ord(ch):04X}')
+                out.append('<font name="Latin">'+ch+'</font>')
+            else: out.append(ch)
+        parts[i]=''.join(out)
+    return ''.join(parts)
+
 W=503.28
 styles={
  'title':ParagraphStyle('title',fontName='Body',fontSize=23,leading=31,textColor=colors.HexColor('#193d54'),spaceAfter=13,wordWrap='CJK'),
@@ -41,7 +57,7 @@ for name,pos,size in [('single-pcf',(0,0),(800,375)),('single-pacf',(800,0),(800
     ident.paste(im,pos)
 ident.save(GEN/'single-identification.png')
 def para(text,kind='body'):
-    return Paragraph(text if kind=='formula' else escape(text),styles[kind])
+    return Paragraph(safe_markup(text if kind=='formula' else escape(text)),styles[kind])
 def chart(name,caption):
     im=Image.open(GEN/(name+'.png'))
     # Limit tall composite to preserve readable surrounding text.
@@ -87,6 +103,8 @@ doc.build(story,onFirstPage=furniture,onLaterPages=furniture)
 reader=PdfReader(OUT/'manual.pdf')
 assert len(reader.pages)==len(data['pages']),f'Unexpected page overflow: {len(reader.pages)} instead of {len(data["pages"])}'
 texts=[p.extract_text() or '' for p in reader.pages]
+for page,text in enumerate(texts,1):
+    if '\x00' in text: print('Invalid glyph context',page,repr(text[max(0,text.index('\x00')-30):text.index('\x00')+30]))
 assert all(len(t)>80 and '\x00' not in t for t in texts),'Blank or invalid PDF text'
 full='\n'.join(texts)
 for forbidden in ['原程序复核','旧版','旧算法','全数据分析','EX2_11','EX1_']:
