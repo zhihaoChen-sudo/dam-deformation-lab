@@ -239,5 +239,17 @@
         }
       }
     ]
+  },
+  "spatial": {
+    "source": "independent synthetic",
+    "points": 5,
+    "commonDates": 730,
+    "range": [
+      "2022-01-01",
+      "2023-12-31"
+    ],
+    "maximumChange": 4.6744560162889055,
+    "maximumNeighborDifference": 2.2928937734237005,
+    "checks": 19
   }
 }
