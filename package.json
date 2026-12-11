@@ -1,1 +1,9 @@
-{"name":"dam-deformation-lab","private":true,"version":"1.0.0","scripts":{"test":"node tests/verify.mjs","start":"node tools/serve.mjs"}}
+{
+  "name": "dam-deformation-lab",
+  "private": true,
+  "version": "1.2.0",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "start": "node tools/serve.mjs"
+  }
+}

@@ -1,0 +1,68 @@
+name: Verify website and build manual
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - dist/manual.pdf
+      - docs/manual.md
+      - docs/manual-preview.png
+      - docs/test-results.json
+permissions:
+  contents: write
+concurrency:
+  group: verify-manual-main
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify unchanged calculation cores
+        run: |
+          test "$(git hash-object dist/analysis.mjs)" = "6b465bbecb938a316f92052bf2d1615ea7ba5a10"
+          test "$(git hash-object dist/environment-core.mjs)" = "b97b59d613c9ce152ccb951d0b6aa6e0d0f2dfc2"
+      - name: Numerical, import, result-detail and chart checks
+        run: node tests/run.mjs
+      - name: Install documentation dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-wqy-microhei poppler-utils
+          python -m pip install reportlab pillow cairosvg pypdf
+      - name: Generate current manual from synthetic tests
+        run: |
+          node tools/manual_figures.mjs
+          python tools/build_manual.py
+          python tools/check_manual_layout.py
+      - name: Install browser check dependencies
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Verify actual page interactions and downloads
+        run: node tests/browser.mjs
+      - name: Save verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-manual-verification
+          path: |
+            tests/generated/
+            dist/manual.pdf
+          retention-days: 14
+      - name: Commit verified manual and synthetic test summary
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/manual.pdf docs/manual.md docs/manual-preview.png docs/test-results.json
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: build current usage manual and record synthetic checks"
+            git push origin HEAD:main
+          fi
