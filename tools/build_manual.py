@@ -91,7 +91,7 @@ def furniture(canvas,doc):
     canvas.setFont('Body',8)
     canvas.setFillColor(colors.HexColor('#708795'))
     canvas.drawString(46,813,'变形监测程序使用说明')
-    canvas.drawRightString(549,813,'网页版 · 2026-12-11')
+    canvas.drawRightString(549,813,'网页版 · '+data['date'])
     canvas.setStrokeColor(colors.HexColor('#d7e1e7'))
     canvas.line(46,803,549,803)
     canvas.drawString(46,28,'操作、原理与模拟数据测试')

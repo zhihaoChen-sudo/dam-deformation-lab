@@ -104,6 +104,23 @@ try{
  for(const name of ['all_dates.csv','configuration.json','current_profile.csv','adjacent_differences.csv','dam_model.png','report.html','profile.svg','heatmap.png'])assert.ok(restored.file(name),name);
  assert.equal((await restored.file('all_dates.csv').async('string')).trim().split(/\r?\n/).length,220*5+1);
  const config=JSON.parse(await restored.file('configuration.json').async('string'));assert.equal(config.metric,'absolute');assert.equal(config.positionsConfirmed,false);assert.equal(config.commonDates,220);
+ for(const name of ['cleaning_audit.csv','cleaned_daily.csv'])assert.ok(restored.file(name));
+ // Synthetic corruption exercises the actual file -> cleaning -> chart -> export route.
+ const corrupt=makeSpatialDemo(220),sheet=corrupt.sheets[0];sheet.rows[51][2]=80000;sheet.rows[61][2]+=6;sheet.rows[71][2]=99999;
+ const sameDay=sheet.rows[81].slice();sameDay[1]+=.5;sameDay[2]=80000;sheet.rows.push(sameDay,sheet.rows[90].slice());
+ const badWb=XLSX.utils.book_new();corrupt.sheets.forEach(s=>XLSX.utils.book_append_sheet(badWb,XLSX.utils.aoa_to_sheet(s.rows),s.name));
+ const badFile='tests/generated/browser/spatial-synthetic-corrupt.xls';fs.writeFileSync(badFile,XLSX.write(badWb,{type:'buffer',bookType:'biff8'}));
+ await page.locator('#metric').selectOption('relative');await page.locator('#file').setInputFiles(badFile);
+ await page.locator('#status').filter({hasText:'217个共同日期'}).waitFor();
+ assert.match(await page.locator('#qualityNote').innerText(),/统计规则剔除 3 条/);
+ const auditPromise=page.waitForEvent('download');await page.locator('#downloadCleaning').click();const auditDownload=await auditPromise;
+ assert.match(fs.readFileSync(await auditDownload.path(),'utf8'),/80000/);
+ const cleanZipPromise=page.waitForEvent('download');await page.locator('#export').click();const cleanZip=await JSZip.loadAsync(fs.readFileSync(await (await cleanZipPromise).path()));
+ const cleanCfg=JSON.parse(await cleanZip.file('configuration.json').async('string'));assert.equal(cleanCfg.cleaning.mode,'historical');assert.equal(cleanCfg.points[0].quality.gross,2);assert.equal(cleanCfg.points[0].quality.spikes,1);assert.equal(cleanCfg.points[0].quality.coded,1);assert.equal(cleanCfg.points[0].quality.duplicates,1);
+ assert.equal((await cleanZip.file('cleaning_audit.csv').async('string')).trim().split(/\r?\n/).length,6);
+ assert.ok(!(await cleanZip.file('cleaned_daily.csv').async('string')).includes('80000'));
+ await page.locator('#cleanFloor').evaluate(el=>{el.closest('details').open=true;});await page.locator('#cleanFloor').fill('0.6');assert.equal(await page.locator('#export').isDisabled(),true);assert.equal(await page.locator('#downloadCleaning').isDisabled(),true);await page.locator('#run').click();
+ await page.locator('#cleaningMode').selectOption('rules');await page.locator('#run').click();assert.equal(await page.locator('#count').innerText(),'219 / 5');
  await page.locator('#demo').click();
  await page.locator('#sceneSection').screenshot({path:'tests/generated/browser/spatial-scene.png'});
  await page.screenshot({path:'tests/generated/browser/spatial.png',fullPage:true});
@@ -117,5 +134,5 @@ try{
   if(url==='spatial.html'){await page.locator('#status').filter({hasText:'分析完成'}).waitFor();const canvas=await page.locator('#scene').boundingBox();assert.ok(canvas.width>200&&canvas.width<=390);await page.locator('#sceneSection').screenshot({path:'tests/generated/browser/spatial-mobile.png'});}
  }
  assert.deepEqual(errors,[]);
- console.log('PASS browser: three pages, unchanged prediction modes, spatial workbook import, both scene modes and height rules, reference dates, animation, point selection, all-date ZIP, three PDF downloads and mobile views.');
+ console.log('PASS browser: three pages, unchanged prediction modes, workbook import, raw-observation cleaning, audit CSV and cleaned-daily ZIP, rule controls, both scene modes, references, animation, all-date export, PDF downloads and mobile views.');
 }finally{await browser.close();server.kill();}
