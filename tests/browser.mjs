@@ -107,7 +107,7 @@ try{
  for(const name of ['cleaning_audit.csv','cleaned_daily.csv'])assert.ok(restored.file(name));
  // Synthetic corruption exercises the actual file -> cleaning -> chart -> export route.
  const corrupt=makeSpatialDemo(220),sheet=corrupt.sheets[0];sheet.rows[51][2]=80000;sheet.rows[61][2]+=6;sheet.rows[71][2]=99999;
- const sameDay=sheet.rows[81].slice();sameDay[1]+=.5;sameDay[2]=80000;sheet.rows.push(sameDay,sheet.rows[90].slice());
+ const sameDay=sheet.rows[81].slice();sameDay[1]+=' 12:00:00';sameDay[2]=80000;sheet.rows.push(sameDay,sheet.rows[90].slice());
  const badWb=XLSX.utils.book_new();corrupt.sheets.forEach(s=>XLSX.utils.book_append_sheet(badWb,XLSX.utils.aoa_to_sheet(s.rows),s.name));
  const badFile='tests/generated/browser/spatial-synthetic-corrupt.xls';fs.writeFileSync(badFile,XLSX.write(badWb,{type:'buffer',bookType:'biff8'}));
  await page.locator('#metric').selectOption('relative');await page.locator('#file').setInputFiles(badFile);
