@@ -1,9 +1,10 @@
-import {aggregateSheet,parseDay,labelDay} from './environment-core.mjs';
+import {parseDay,labelDay} from './environment-core.mjs';
+import {aggregateDisplacement} from './displacement-cleaning.mjs';
 
 const mean=a=>a.reduce((s,x)=>s+x,0)/a.length;
 const median=a=>{const b=a.slice().sort((x,y)=>x-y),n=b.length;return n?n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2:NaN;};
 const finite=x=>Number.isFinite(x);
-export const SPATIAL_VERSION='1.0';
+export const SPATIAL_VERSION='1.1';
 
 /** Read a single workbook; each worksheet/station is one point. No geometry is inferred from IDs. */
 export function readSpatialBook(book,options={}){
@@ -19,11 +20,12 @@ export function readSpatialBook(book,options={}){
   if(headerIndex<0){skipped.push({sheet:sheet.name,reason:'没有找到日期和所选位移成果列'});continue;}
   const rows=sheet.rows.slice(headerIndex),names=stationColumn<0?[sheet.name]:[...new Set(rows.slice(1).map(row=>String(row[stationColumn]??'').trim()).filter(Boolean))];
   for(const name of names){
-   const daily=aggregateSheet({rows},{dateColumn,valueColumn,stationColumn,station:stationColumn<0?'':name,flagColumn,date1904:!!book.date1904,missingCodes:options.missingCodes??[99999,-99999],minimum:options.minimum??null,maximum:options.maximum??null,dropFlagged:options.dropFlagged!==false});
+   const daily=aggregateDisplacement({rows},{dateColumn,valueColumn,stationColumn,station:stationColumn<0?'':name,flagColumn,date1904:!!book.date1904,missingCodes:options.missingCodes??[99999,-99999],minimum:options.minimum??null,maximum:options.maximum??null,dropFlagged:options.dropFlagged!==false,cleaning:options.cleaning});
+   daily.audit.forEach(r=>{r.row+=headerIndex;});
    if(!daily.values.length){skipped.push({sheet:sheet.name,point:name,reason:'所选规则下没有有效日期'});continue;}
    const values=daily.values.map(r=>r.value),center=median(values),mad=median(values.map(v=>Math.abs(v-center))),threshold=Math.max(10*1.4826*mad,1e-6);
    const suspicious=daily.values.filter(r=>Math.abs(r.value-center)>threshold).map(r=>({date:labelDay(r.day),value:r.value}));
-   points.push({id:`sheet${sheetIndex}:${name}`,name,sheet:sheet.name,sheetIndex,dateColumn,valueColumn,metric,daily:daily.values,quality:{...daily.quality,suspicious:suspicious.length,suspiciousExamples:suspicious.slice(0,5)},range:[labelDay(daily.values[0].day),labelDay(daily.values.at(-1).day)]});
+   points.push({id:`sheet${sheetIndex}:${name}`,name,sheet:sheet.name,sheetIndex,dateColumn,valueColumn,metric,daily:daily.values,rawDaily:daily.rawDaily,audit:daily.audit,cleaning:daily.cleaning,quality:{...daily.quality,suspicious:suspicious.length,suspiciousExamples:suspicious.slice(0,5)},range:[labelDay(daily.values[0].day),labelDay(daily.values.at(-1).day)]});
   }
  }
  if(points.length<2)throw Error('空间分析至少需要两个有日期的测点。请检查工作表和相对/绝对位移列。');
@@ -96,4 +98,12 @@ export function exportSpatial(aligned,positions,reference,options={}){
  const rows=[['日期','测点','所选文件位移/mm','相对参考日变化/mm','显示值/mm','沿线位置','位置单位','参考日','位移成果列']];
  aligned.days.forEach((_,i)=>aligned.points.forEach((p,j)=>{const v=aligned.values[j][i],change=v-aligned.values[j][reference];rows.push([aligned.labels[i],p.name,v,change,options.display==='file'?v:change,positions[j],options.positionsConfirmed?'m':'示意位置',aligned.labels[reference],aligned.metric]);}));
  return rows;
+}
+
+/** Full audit, including days omitted from the intersection. Row numbers refer to the source worksheet. */
+export function exportCleaning(points){
+ return [['工作表','测点','原表行号','日期','原始日期单元格','原始位移/mm','处理','原因','统计中心/mm','判别阈值/mm'],...points.flatMap(p=>(p.audit||[]).map(r=>[p.sheet,p.name,r.row,r.date,r.rawDate,r.value,r.disposition==='excluded'?'剔除':'保留待核查',r.reason,r.center??'',r.threshold??'']))];
+}
+export function exportCleanedDaily(points){
+ return [['工作表','测点','日期','清洗后日均位移/mm','保留原始观测条数'],...points.flatMap(p=>p.daily.map(r=>[p.sheet,p.name,labelDay(r.day),r.value,r.count]))];
 }
