@@ -5,6 +5,7 @@ import {chromium} from 'playwright';
 import {createRequire} from 'node:module';
 import {makeSpatialDemo} from '../dist/spatial-demo.mjs';
 import {readSpatialBook,alignSpatial,spatialFrame} from '../dist/spatial-core.mjs';
+import {csvRows} from '../dist/data.mjs';
 const server=spawn(process.execPath,['tools/serve.mjs'],{stdio:['ignore','pipe','pipe']});
 await new Promise((resolve,reject)=>{server.stdout.once('data',resolve);server.once('error',reject);server.once('exit',code=>reject(Error('Server exited '+code)));});
 const browser=await chromium.launch({headless:true});
@@ -47,6 +48,28 @@ try{
  assert.equal((await page.request.get('http://127.0.0.1:4173/all-data.html')).status(),404);
  const pdfResponse=await page.request.get('http://127.0.0.1:4173/manual.pdf');
  assert.equal(pdfResponse.headers()['content-type'],'application/pdf');
+ // Regression for the single-series entry: short low plateaus and an alternating
+ // high/low spike must disappear from observations, while original indices remain.
+ const seriesRequire=createRequire(import.meta.url),seriesXLSX=seriesRequire('../dist/vendor/xlsx.full.min.js'),seriesZip=seriesRequire('../dist/vendor/jszip.min.js');
+ const seriesValues=Array.from({length:420},(_,i)=>10+.001*i+.12*Math.sin(i/17));seriesValues.fill(-.2,8,14);seriesValues.fill(0,50,63);seriesValues.splice(150,4,25,1,30,29);seriesValues[250]=99999;seriesValues[340]=0;
+ const seriesWb=seriesXLSX.utils.book_new();seriesXLSX.utils.book_append_sheet(seriesWb,seriesXLSX.utils.aoa_to_sheet([['位移'],...seriesValues.map(v=>[v])]),'synthetic');
+ const seriesFile='tests/generated/browser/single-corrupt-synthetic.xls';fs.writeFileSync(seriesFile,seriesXLSX.write(seriesWb,{type:'buffer',bookType:'biff8'}));
+ await page.locator('#file').setInputFiles(seriesFile);await page.locator('#filename').filter({hasText:'single-corrupt-synthetic.xls'}).waitFor();
+ await page.locator('#train').fill('300');await page.locator('#validation').fill('100');await page.locator('#run').click();await page.locator('#status').filter({hasText:'分析完成'}).waitFor({timeout:90000});
+ assert.match(await page.locator('#quality').innerText(),/突跳\/失真段 23/);assert.match(await page.locator('#quality').innerText(),/验证隔离 1/);
+ await page.locator('[data-page="0"]').click();
+ const observation=await page.locator('#charts .plot').first().evaluate(el=>window.echarts.getInstanceByDom(el).getOption().series[0]);
+ assert.equal(observation.data.length,400);assert.equal(observation.data[8][1],null);assert.equal(observation.data[150][1],null);assert.equal(observation.data[154][0],154);assert.equal(observation.data[154][1],seriesValues[154]);assert.equal(observation.data[250][1],null);assert.equal(observation.connectNulls,false);
+ await page.screenshot({path:'tests/generated/browser/single-cleaned.png',fullPage:true});
+ const singleAuditPromise=page.waitForEvent('download');await page.locator('#downloadCleaning').click();const singleAudit=csvRows(fs.readFileSync(await (await singleAuditPromise).path(),'utf8'));assert.ok(singleAudit.some(row=>row.includes('-0.2')));
+ await page.locator('[data-page="4"]').click();assert.match(await page.locator('#precisionSummary').innerText(),/99/);assert.equal(await page.locator('#resultDetails tbody tr').count(),99);
+ await page.locator('#export').click();const singleCleanZipPromise=page.waitForEvent('download');await page.locator('[data-export="package"]').click();const singleCleanZip=await seriesZip.loadAsync(fs.readFileSync(await (await singleCleanZipPromise).path()));
+ const singleCsv=csvRows(await singleCleanZip.file('predictions.csv').async('string'));assert.equal(singleCsv.length,401);assert.equal(singleCsv[9][0],'9');assert.equal(singleCsv[9][2],'');
+ const singleCfg=JSON.parse(await singleCleanZip.file('settings.json').async('string'));assert.equal(singleCfg.periods,400);assert.equal(singleCfg.cleaningQuality.transients,23);assert.equal(singleCfg.cleaningQuality.online,1);assert.equal(singleCfg.cleaning.trainingBoundary,300);
+ assert.equal(csvRows(await singleCleanZip.file('prediction_details.csv').async('string')).length,100);
+ await page.locator('#exportDialog').evaluate(d=>d.close());
+ await page.locator('#cleanEnabled').evaluate(el=>{el.closest('details').open=true;});await page.locator('#cleanEnabled').uncheck();await page.locator('#run').click();await page.locator('#status').filter({hasText:'分析完成'}).waitFor({timeout:90000});await page.locator('[data-page="0"]').click();
+ assert.match(await page.locator('#quality').innerText(),/突跳\/失真段 0/);await page.screenshot({path:'tests/generated/browser/single-raw.png',fullPage:true});
  await page.goto('http://127.0.0.1:4173/environment.html');
  await page.locator('#status').filter({hasText:'分析完成'}).waitFor({timeout:90000});
  assert.equal(await page.locator('a[href="all-data.html"]').count(),0);
