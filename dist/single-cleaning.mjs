@@ -35,7 +35,7 @@ export function cleanSingleSeries(dataset,train,options={}){
   // departure immediately, then adopt a persistent stable new regime prospectively.
   let history=y.slice(0,train).map((value,index)=>({value,index})).filter(r=>finite(r.value)),pending=[];
   for(let t=train;t<n;t++){
-   if(!finite(y[t]))continue;const recent=history.slice(-c.window);if(recent.length<7){history.push({value:y[t],index:t});continue;}
+   if(!finite(y[t])){pending=[];continue;}const recent=history.slice(-c.window);if(recent.length<7){history.push({value:y[t],index:t});continue;}
    const differences=recent.slice(1).map((r,k)=>(r.value-recent[k].value)/(r.index-recent[k].index)),drift=median(differences),mad=median(differences.map(v=>Math.abs(v-drift))),last=recent.at(-1),threshold=Math.max(c.minimum,c.sigma*1.4826*mad),center=last.value+drift*(t-last.index);
    if(Math.abs(y[t]-center)>threshold){
     if(pending.length&&Math.abs(y[t]-pending.at(-1).value)>threshold)pending=[];pending.push({value:y[t],index:t});
