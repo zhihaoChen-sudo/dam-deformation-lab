@@ -5,3 +5,5 @@
 #precisionSummary{margin:0 0 18px;border:1px solid #dce6ec;border-radius:7px;max-height:none}.result-details{margin-top:20px;background:#fff;border:1px solid #e2e8ed;border-radius:7px}.result-heading{padding:18px 21px;display:flex;justify-content:space-between;align-items:center;gap:15px}.result-heading h2{margin:0;color:#26475d;font-size:1rem}.result-heading p{font-size:.8rem;color:#738896;margin:7px 0 0}.result-details .table-scroll{margin:0 20px 20px;max-height:390px}@media(max-width:720px){.result-heading{align-items:flex-start;flex-direction:column}.field-grid{grid-template-columns:1fr 1fr}}
 
 .manual-link{display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
+
+.single-clean-settings{margin:12px 0;border-top:1px solid #dce5eb;padding-top:10px}.single-clean-settings summary{cursor:pointer;font-size:13px;color:#315a70;margin-bottom:10px}.single-clean-settings .field{margin-top:10px}

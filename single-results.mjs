@@ -9,6 +9,6 @@ export function precisionRows(r,page,mode='oneStep'){
 }
 export function detailRows(d,r,page,mode='oneStep'){
  const groups=page===3?[['建模拟合',0,r.fitted]]:mode==='fixed'?[['固定起点递推',0,r.fixed]]:mode==='oneStep'?[['滚动一步',1,r.oneStepAll]]:r.rolling.map((p,i)=>['多步滚动',i+1,p]),begin=page===3?r.order:r.config.train,end=page===3?r.config.train:d.values.length,rows=[];
- for(const [name,h,predicted]of groups)for(let i=begin;i<end;i++)if(Number.isFinite(predicted[i]))rows.push([i+1,d.labels[i],name,h,d.values[i],predicted[i],predicted[i]-d.values[i]]);
+ for(const [name,h,predicted]of groups)for(let i=begin;i<end;i++)if(Number.isFinite(predicted[i])&&Number.isFinite(d.values[i]))rows.push([i+1,d.labels[i],name,h,d.values[i],predicted[i],predicted[i]-d.values[i]]);
  return rows;
 }
